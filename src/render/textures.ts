@@ -61,7 +61,7 @@ export function slotAt(n: number) {
   return {x: 28 + (n % perRow) * ((SHELF.w - 56) / (perRow - 1)), y: n < perRow ? 40 : 98}
 }
 
-function drawShelf(c: Ctx, theme: Theme, cat: number) {
+export function drawShelf(c: Ctx, theme: Theme, cat: number) {
   const {wood} = theme.map
   const def = theme.map.cats[cat]
   const p = new Pen(c)

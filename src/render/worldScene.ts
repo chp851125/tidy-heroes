@@ -89,6 +89,11 @@ export class WorldScene extends Phaser.Scene {
     this.events.once('shutdown', () => this.floor?.destroy())
   }
 
+  /** 目前畫面是不是這個世界（同地圖、同一次弄亂） */
+  shows(world: World) {
+    return this.world?.map === world.map && this.world.seed === world.seed
+  }
+
   /** 收到新的完整狀態，但還在同一張地圖。 */
   resync(world: World) {
     this.world = world
