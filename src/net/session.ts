@@ -16,7 +16,7 @@ export type CloseReason =
   | 'left'
 
 export const CLOSE_TEXT: Record<CloseReason, string> = {
-  'not-found': '找不到房間，請確認房號、密碼，或房主是否在線',
+  'not-found': '進不去這個房間。請確認房號和密碼都正確，而且房主還在線上',
   'wrong-password': '密碼錯誤，請再確認一次',
   'room-full': `房間已滿（最多 ${MAX_PLAYERS} 人）`,
   'room-taken': '剛好撞到別人的房號，請再建立一次',
@@ -51,6 +51,8 @@ export interface SessionEvents {
   onMessage?(msg: AnyMsg, peer: string): void
   /** 房主端：有人入座（含重連），該傳目前狀態給他 */
   onSeated?(slot: number, peer: string): void
+  /** 房主端：有人用錯的密碼想加入 */
+  onStranger?(): void
 }
 
 export interface SessionOptions {
@@ -169,6 +171,8 @@ export class Session {
   }
 
   private transportError(e: TransportError) {
+    // 套件只會讓其中一端知道密碼不符，加入者不一定收得到，所以房主端也要提示
+    if (this.isHost && e === 'wrong-password') this.events.onStranger?.()
     // 房主與已入座的玩家也會看到別人輸錯密碼，不能因此被踢出
     if (this.isHost || this.state !== 'searching') return
     if (e === 'wrong-password' && this.lastError !== 'wrong-password') this.wait(TIMING.passwordGraceMs, () => this.giveUp())

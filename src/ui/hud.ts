@@ -56,7 +56,8 @@ export class Hud {
   readonly root: HTMLElement
   private hands = h('div', {id: 'hands', class: 'sticker'})
   private handsKey = ''
-  private toasts = h('div', {id: 'toasts', role: 'status'})
+  /** 大廳也要看得到，所以獨立放在最外層 */
+  readonly toasts = h('div', {id: 'toasts', role: 'status'})
   private theme!: Theme
   private lastRefusal = {text: '', at: 0}
 
@@ -98,7 +99,6 @@ export class Hud {
       this.progress,
       this.minimap.root,
       this.hands,
-      this.toasts,
       this.banner
     )
   }

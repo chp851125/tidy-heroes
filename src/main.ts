@@ -82,7 +82,7 @@ window.addEventListener('keydown', e => {
 })
 const backdrop = h('canvas', {id: 'backdrop', width: 1600, height: 900, 'aria-hidden': 'true'})
 const front = h('div', {id: 'front'}, backdrop, menu.root, lobby.root)
-document.body.append(hud.root, front)
+document.body.append(hud.root, front, hud.toasts)
 requestAnimationFrame(() => paintPreview(backdrop.getContext('2d')!, THEMES[0], {x: 0, y: 0, w: 1440, h: 810}, 1600 / 1440, [[0, 180, 330], [1, 1010, 640], [2, 320, 620], [3, 1290, 360], [4, 90, 600], [5, 1180, 610]], 0.5))
 
 /** 隊友的聲音小一點 */
@@ -92,7 +92,9 @@ function opSound(op: Op, volume: number) {
 }
 
 function enterRoom(room: ActiveRoom, refreshed = false) {
+  if (session) return
   const {isHost, roomId, password, name} = room
+  let strangerAt = 0
   const last = lastHostRoom()
   menu.setBusy(isHost ? '正在開房…' : '正在尋找房間，通常需要幾秒鐘…')
   const s: Session = new Session(
@@ -114,6 +116,12 @@ function enterRoom(room: ActiveRoom, refreshed = false) {
         c.onRoster(players.map(p => p.slot))
       },
       onMessage: (msg, peer) => c.onMessage(msg as GameMsg, peer),
+      onStranger: () => {
+        const now = Date.now()
+        if (now - strangerAt < 15_000) return
+        strangerAt = now
+        hud.toast('有人想加入，但密碼不對。請再跟朋友確認一次密碼', 8000)
+      },
       onSeated: (slot, peer) => {
         c.sendSnapshot(peer)
         hud.toast(`${s.nameOf(slot)}來幫忙了`)
