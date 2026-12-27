@@ -38,6 +38,8 @@ export class WorldScene extends Phaser.Scene {
   /** 已放滿的架子上的星星 */
   private badges = new Map<number, Phaser.GameObjects.Image>()
   private cat: CatView | null = null
+  private glows: Phaser.GameObjects.Image[] = []
+  private shelfGlows: Phaser.GameObjects.Rectangle[] = []
   private focus!: Phaser.GameObjects.Zone
   private pos: Point = {x: 0, y: 0}
   private keys!: Record<'W' | 'A' | 'S' | 'D', Phaser.Input.Keyboard.Key>
@@ -51,6 +53,7 @@ export class WorldScene extends Phaser.Scene {
     this.views = new Map()
     this.sprites = []
     this.badges = new Map()
+    this.glows = []
     makeSharedTextures(this)
     makeThemeTextures(this, data.theme)
     this.world = data.coop.world!
@@ -65,6 +68,9 @@ export class WorldScene extends Phaser.Scene {
     }
     this.sprites = this.world.items.map(i => this.add.image(0, 0, itemKey(map.id, i.cat, i.kind, i.color)))
     this.ring = this.add.image(0, 0, 'ring').setScale(0.9 / RES).setVisible(false)
+    this.shelfGlows = layout.shelves.map(s =>
+      this.add.rectangle(s.x - 5, s.y - 5, s.w + 10, s.h + 10).setOrigin(0).setStrokeStyle(7, 0xffe27a).setDepth(s.y + s.h + 0.15).setVisible(false)
+    )
     this.shelfGlow = this.add.rectangle(0, 0, 10, 10).setOrigin(0).setStrokeStyle(5, 0xfff0a0, 0.95).setVisible(false)
     this.placeAll()
     this.cat = map.cat ? new CatView(this, this.world) : null
@@ -268,15 +274,36 @@ export class WorldScene extends Phaser.Scene {
       view.setName(nameOf(slot))
     }
     const pointer = this.input.activePointer
-    this.hover(this.target(pointer))
+    const target = this.target(pointer)
+    this.hover(target)
     const {x, y, width, height} = this.cameras.main.worldView
     const view = {x, y, w: width, h: height}
     this.floor!.update(view)
+    this.glow(target, time, view)
     hud.minimap.draw(time, coop.players, coop.mySlot, view)
     hud.setZone(zoneAt(world.layout, this.pos))
     const {dpr} = this.o
     hud.seeThrough({x: this.pos.x - x, y: this.pos.y - y - 40}, {x: pointer.x / dpr, y: pointer.y / dpr})
     hud.setHands(world, world.held(coop.mySlot), coop.powers.carry)
+  }
+
+  /** 能力「同類發光」：手上最後拿的（空手時是滑鼠指到的）那一類，物品與還有空位的架子發光。 */
+  private glow(t: Target, time: number, view: {x: number; y: number; w: number; h: number}) {
+    const {world} = this
+    const {coop, hud} = this.o
+    const held = world.held(coop.mySlot)
+    const cat = !coop.powers.highlight ? -1 : held.length ? held[held.length - 1].cat : t?.kind === 'item' ? t.item.cat : -1
+    hud.minimap.focus(cat)
+    const pulse = 0.65 + Math.sin(time / 260) * 0.25
+    let used = 0
+    if (cat >= 0)
+      for (const i of world.items) {
+        if (i.at !== 'floor' || i.cat !== cat || i.x < view.x - 40 || i.y < view.y - 40 || i.x > view.x + view.w + 40 || i.y > view.y + view.h + 40) continue
+        const g = (this.glows[used++] ??= this.add.image(0, 0, 'ring').setScale(0.85 / RES))
+        g.setVisible(true).setPosition(i.x, i.y).setDepth(i.y + 11.8).setAlpha(pulse)
+      }
+    for (let n = used; n < this.glows.length; n++) this.glows[n].setVisible(false)
+    this.shelfGlows.forEach((g, n) => g.setVisible(world.layout.shelves[n].cat === cat && !world.shelfDone(n)).setAlpha(pulse))
   }
 
   private hover(t: Target) {

@@ -99,6 +99,12 @@ small { color: #6f5d6c; font-weight: normal; font-size: 13px; margin-left: auto;
 .total .track { height: 11px; }
 .track i { display: block; height: 100%; width: 0; border-radius: 5px; background: var(--main); transition: width 0.3s; }
 .done .track i { background: #58b374; }
+#abilities { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 7px; padding-top: 8px; border-top: 1px dashed var(--edge); }
+.ability { padding: 2px 7px; border-radius: 6px; background: #ffe08a; font-size: 13px; }
+.ability.next { background: none; padding: 1px 5px; font-weight: normal; width: 100%; }
+.toast.gift { background: #ffe9a8; }
+.extra { display: flex; gap: 8px; margin-top: 4px; }
+textarea { width: 100%; padding: 9px 11px; border: 1px solid var(--edge); border-radius: 10px; font: 13px/1.5 Consolas, monospace; resize: vertical; user-select: text; word-break: break-all; }
 #minimap { position: absolute; right: 14px; bottom: 14px; width: 336px; max-width: 34vw; border: 4px solid var(--paper); border-radius: 12px; box-shadow: 0 4px 14px rgba(60, 40, 90, 0.35); }
 #progress, #minimap, #hands { transition: opacity 0.2s; }
 #hud .faded { opacity: 0.22; }

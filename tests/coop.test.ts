@@ -128,7 +128,7 @@ describe('多人同步', () => {
     host.coop.start()
     await wait()
     expect(guest.coop.world!.stored).toBe(1)
-    expect(guest.coop.room.progress).toEqual({tiny: 3, tiny2: 0})
+    expect(guest.coop.room.progress).toEqual({tiny: Math.floor(100 / 36), tiny2: 0})
     same(host, guest)
   })
 
@@ -171,13 +171,14 @@ it('貓只弄亂沒完成的架子，而且每次很少', () => {
   const host = new Coop({isHost: true, slot: 0, send: () => {}, sendToHost: () => {}, slotOf: () => 0}, [map], {onWorld: () => {}, onOp: () => {}, onCat: s => cats.push(s)})
   host.start()
   const w = host.world!
+  const {slots} = BALANCE.shelf
   const ids = w.items.filter(i => i.cat === 0).map(i => i.id)
-  w.apply({k: 'put', p: 0, s: 0, i: ids.slice(0, 10)})
-  w.apply({k: 'put', p: 0, s: 2, i: ids.slice(10, 15)})
+  w.apply({k: 'put', p: 0, s: 0, i: ids.slice(0, slots)})
+  w.apply({k: 'put', p: 0, s: 2, i: ids.slice(slots, slots + 5)})
   vi.spyOn(Math, 'random').mockReturnValue(0.5)
   for (let t = 0; t < BALANCE.cat.everyMs * 1.5; t += 500) host.tick(t)
   vi.restoreAllMocks()
   expect(cats).toEqual([2])
-  expect(w.shelves[0].filled).toBe(10)
+  expect(w.shelves[0].filled).toBe(slots)
   expect(w.shelves[2].filled).toBe(5 - BALANCE.cat.items)
 })
