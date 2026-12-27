@@ -3,19 +3,17 @@ import {cleanName, NAME_MAX} from '../net/nickname'
 import {cleanRoomId, PASSWORD_MAX, PASSWORD_MIN, ROOM_LENGTH} from '../net/roomCode'
 import {loadTurn, saveTurn} from '../net/turn'
 import {h} from './dom'
-import {lastHostRoom, saveName, savedName} from './storage'
+import {saveName, savedName} from './storage'
 
 export interface MenuActions {
   onCreate(password: string, name: string): void
   onJoin(roomId: string, password: string, name: string): void
-  /** 房主回到上一個房間 */
-  onReturn(name: string): void
   onCancel(): void
 }
 
 type Mode = 'create' | 'join' | null
 
-/** 首頁：建立、加入，或回到上一個房間。 */
+/** 首頁：建立或加入房間。 */
 export class Menu {
   private status = h('p', {class: 'status', role: 'status'})
   private room = h('input', {id: 'room', class: 'code', maxlength: 12, autocomplete: 'off', autocapitalize: 'characters', placeholder: '房主給你的 6 碼'})
@@ -24,13 +22,11 @@ export class Menu {
   private roomField = h('div', {}, h('label', {for: 'room'}, '房號'), this.room)
   private title = h('h2')
   private tip = h('p', {class: 'hint'})
-  private returnBtn = h('button', {type: 'button', class: 'big', onClick: () => this.actions.onReturn(savedName())})
   private choice = h(
     'div',
     {class: 'buttons stack'},
     h('button', {type: 'button', class: 'primary big', onClick: () => this.choose('create')}, '建立房間'),
     h('button', {type: 'button', class: 'big', onClick: () => this.choose('join')}, '加入房間'),
-    this.returnBtn,
     h('p', {class: 'hint'}, `最多 ${MAX_PLAYERS} 人，一個人玩也請建立房間。`)
   )
   private okBtn = h('button', {type: 'submit', class: 'primary'})
@@ -78,15 +74,12 @@ export class Menu {
   private choose(mode: Mode) {
     this.mode = mode
     const create = mode === 'create'
-    const last = lastHostRoom()
-    this.returnBtn.hidden = !last
-    this.returnBtn.textContent = last ? `回到上一個房間 ${last.roomId}` : ''
     this.choice.hidden = mode !== null
     this.form.hidden = mode === null
     this.roomField.hidden = create
     this.title.textContent = this.okBtn.textContent = create ? '建立房間' : '加入房間'
     this.tip.textContent = create
-      ? `密碼自己訂，房號會自動產生。${last ? '新房間從頭開始，上一個房間的進度會刪除。' : ''}`
+      ? '密碼自己訂，房號會自動產生。離開房間後進度就會刪除。'
       : '房號和密碼請向房主詢問。'
     this.setStatus('', false)
     if (mode) (this.name.value ? (create ? this.password : this.room.value ? this.password : this.room) : this.name).focus()
