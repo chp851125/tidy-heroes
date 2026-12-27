@@ -1,5 +1,6 @@
 import Phaser from 'phaser'
 import {Coop} from './game/coop'
+import type {Effect, World} from './core/world'
 import type {GameMsg} from './game/messages'
 import {startTicker} from './game/ticker'
 import {createRoomId} from './net/roomCode'
@@ -91,19 +92,28 @@ function enterRoom(room: ActiveRoom) {
   const c: Coop = new Coop(s, THEMES.map(t => t.map), {
     onWorld: world => {
       const theme = themeOf(world.map.id)!
-      hud.setTheme(theme)
+      hud.setWorld(theme, world)
       // 同一張地圖的重新同步不必整個重開
       if (game.scene.isActive('world') && scene.shows(world)) return scene.resync(world)
       game.scene.stop('world')
       game.scene.start('world', {coop: c, hud, theme, dpr: dpr(), nameOf: slot => s.nameOf(slot)} satisfies SceneData)
     },
     onOp: (op, effect) => {
+      hud.updateProgress(c.world!)
       if (game.scene.isActive('world')) scene.playOp(op, effect)
+      announce(c.world!, effect)
     },
     onRefused: r => hud.refused(r),
     onRoom: showRoom
   })
   coop = c
+  /** 整理完一排、一區或整張地圖時的回饋 */
+  function announce(world: World, effect: Effect) {
+    const {map, layout} = world
+    if (effect.complete) hud.celebrate(map.name)
+    else if (effect.zonesDone.length) for (const z of effect.zonesDone) hud.toast(`${map.zones[z].name}整區整理好了！`)
+    else for (const n of effect.shelvesDone) hud.toast(`${map.cats[layout.shelves[n].cat].name}架放滿一排了`, 2400)
+  }
   const stopTicker = startTicker(50, () => c.tick(performance.now()))
   // 只在本機開發時提供，方便自動化測試直接操作遊戲狀態
   if (import.meta.env.DEV) Object.assign(window, {tidy: {coop: c, session: s, scene, game}})

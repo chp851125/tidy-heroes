@@ -1,3 +1,4 @@
+import type {Point} from '../core/geometry'
 import type {Refusal} from '../core/referee'
 import type {Item, World} from '../core/world'
 import type {RosterEntry} from '../net/protocol'
@@ -5,6 +6,7 @@ import {HEROES} from '../render/heroArt'
 import {itemCanvas} from '../render/textures'
 import type {Theme} from '../themes/theme'
 import {h} from './dom'
+import {Minimap} from './minimap'
 
 const REFUSED: Record<Refusal, string> = {
   far: '走近一點就碰得到了',
@@ -19,6 +21,29 @@ export interface HudActions {
   onLeave(): void
 }
 
+/** 名稱、百分比與進度條 */
+class Meter {
+  private value = h('b')
+  private bar = h('i')
+  readonly root: HTMLElement
+  private shown = -1
+
+  constructor(label: string, color = '') {
+    if (color) this.bar.style.background = color
+    this.root = h('div', {class: 'meter'}, h('span', {}, label), h('div', {class: 'track'}, this.bar), this.value)
+  }
+
+  set(progress: number) {
+    // 沒全部完成就不顯示 100%
+    const p = progress === 1 ? 100 : Math.min(99, Math.floor(progress * 100))
+    if (p === this.shown) return
+    this.shown = p
+    this.value.textContent = `${p}%`
+    this.bar.style.width = `${p}%`
+    this.root.classList.toggle('done', p === 100)
+  }
+}
+
 /** 遊戲中的介面。 */
 export class Hud {
   readonly root: HTMLElement
@@ -28,6 +53,10 @@ export class Hud {
   private theme!: Theme
   private lastRefusal = {text: '', at: 0}
 
+  readonly minimap = new Minimap()
+  private progress = h('div', {id: 'progress', class: 'sticker'})
+  private total: Meter | null = null
+  private zones: Meter[] = []
   private players = h('ul', {id: 'players'})
   private roomTag = h('span')
   private roomId = ''
@@ -46,6 +75,8 @@ export class Hud {
         this.players,
         h('div', {class: 'row'}, this.lobbyBtn, h('button', {type: 'button', class: 'small', onClick: () => actions.onLeave()}, '離開房間'))
       ),
+      this.progress,
+      this.minimap.root,
       this.hands,
       this.toasts,
       this.banner
@@ -83,9 +114,35 @@ export class Hud {
     this.banner.hidden = text === ''
   }
 
-  setTheme(theme: Theme) {
+  setWorld(theme: Theme, world: World) {
     this.theme = theme
     this.handsKey = ''
+    this.total = new Meter(world.map.name)
+    this.total.root.classList.add('total')
+    this.zones = world.map.zones.map(z => new Meter(z.name))
+    this.progress.replaceChildren(this.total.root, ...this.zones.map(z => z.root))
+    this.minimap.setWorld(world)
+    this.updateProgress(world)
+  }
+
+  updateProgress(world: World) {
+    this.total?.set(world.progress)
+    this.zones.forEach((z, i) => z.set(world.zoneProgress(i)))
+    this.minimap.stale = true
+  }
+
+  /** 標出自己目前在哪一區 */
+  setZone(zone: number) {
+    this.zones.forEach((z, i) => z.root.classList.toggle('here', i === zone))
+  }
+
+  /** 角色或滑鼠跑到面板底下時讓面板變淡，才看得到後面的東西。座標為畫面像素。 */
+  seeThrough(player: Point, pointer: Point) {
+    for (const el of [this.progress, this.minimap.root, this.hands]) {
+      const r = el.getBoundingClientRect()
+      const under = (p: Point, d: number) => p.x > r.left - d && p.x < r.right + d && p.y > r.top - d && p.y < r.bottom + d
+      el.classList.toggle('faded', under(player, 50) || under(pointer, 10))
+    }
   }
 
   /** 手上的東西：每件都標出它屬於哪一類，才知道要放回哪裡。 */
@@ -102,6 +159,21 @@ export class Hud {
       return h('div', {class: 'hand', title: `${world.kind(item).name}，放回${cat.name}架`}, itemCanvas(this.theme, item.cat, item.kind, item.color, 46), tag)
     })
     this.hands.replaceChildren(...slots)
+  }
+
+  /** 整張地圖完成 */
+  celebrate(name: string) {
+    const close = () => el.close()
+    const el = h(
+      'dialog',
+      {class: 'panel finish'},
+      h('h2', {}, `${name}全部整理好了！`),
+      h('p', {}, '每一件東西都回到家了，辛苦大家。可以繼續逛逛，或由房主帶大家回大廳換下一張地圖。'),
+      h('button', {type: 'button', class: 'primary', onClick: close}, '太棒了')
+    )
+    el.addEventListener('close', () => el.remove())
+    this.root.append(el)
+    el.showModal()
   }
 
   refused(reason: Refusal) {
