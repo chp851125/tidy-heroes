@@ -1,5 +1,5 @@
 import Phaser from 'phaser'
-import {AutoSave, clearSave, loadSave} from './game/autosave'
+import {AutoSave, clearSave, loadSave, removeOldSaves} from './game/autosave'
 import {Coop} from './game/coop'
 import {sound} from './audio/sound'
 import {newlyUnlocked} from './core/abilities'
@@ -19,7 +19,7 @@ import {Hud} from './ui/hud'
 import {Lobby} from './ui/lobby'
 import {Menu} from './ui/menu'
 import {openExport, openImport} from './ui/saveDialog'
-import {activeRoom, clientId, lastHostRoom, saveActiveRoom, saveHostRoom, type ActiveRoom} from './ui/storage'
+import {activeRoom, clientId, hostRoom, saveActiveRoom, saveHostRoom, type ActiveRoom} from './ui/storage'
 import './ui/style.css'
 
 const dpr = () => Math.min(2, Math.max(1, window.devicePixelRatio || 1))
@@ -42,17 +42,11 @@ let coop: Coop | null = null
 
 const menu = new Menu({
   onCreate: (password, name) => {
-    // 使用者要求：開新房間就從頭開始，不保留舊進度
-    clearSave()
     const roomId = createRoomId()
     saveHostRoom({roomId, password, cid: crypto.randomUUID(), since: Date.now()})
     enterRoom({isHost: true, roomId, password, name})
   },
   onJoin: (roomId, password, name) => enterRoom({isHost: false, roomId, password, name}),
-  onReturn: name => {
-    const last = lastHostRoom()
-    if (last) enterRoom({isHost: true, roomId: last.roomId, password: last.password, name: name || '房主'})
-  },
   onCancel: () => session?.leave()
 })
 const lobby = new Lobby({
@@ -95,7 +89,7 @@ function enterRoom(room: ActiveRoom, refreshed = false) {
   if (session) return
   const {isHost, roomId, password, name} = room
   let strangerAt = 0
-  const last = lastHostRoom()
+  const last = hostRoom()
   menu.setBusy(isHost ? '正在開房…' : '正在尋找房間，通常需要幾秒鐘…')
   const s: Session = new Session(
     {isHost, config: {roomId, password}, name, cid: isHost && last ? last.cid : clientId(), since: last?.since},
@@ -108,7 +102,7 @@ function enterRoom(room: ActiveRoom, refreshed = false) {
         } else if (state === 'reconnecting') {
           c.onDisconnected()
           hud.setBanner('和房主的連線中斷，正在等房主回來…')
-        } else if (state === 'closed') exit(reason ? CLOSE_TEXT[reason] : '', reason !== 'moved')
+        } else if (state === 'closed') exit(reason ? CLOSE_TEXT[reason] : '')
       },
       onRoster: players => {
         hud.setRoster(players, s.slot)
@@ -196,11 +190,12 @@ function enterRoom(room: ActiveRoom, refreshed = false) {
     if (!playing) game.scene.stop('world')
     else helpOnce()
   }
-  const exit = (message: string, keep: boolean) => {
+  const exit = (message: string) => {
     stopTicker()
-    // 由另一個分頁接手時，不能用這邊的舊進度蓋過去
-    if (keep) autosave?.save()
     autosave?.stop()
+    // 使用者要求：離開房間就刪除，不保留進度
+    clearSave()
+    saveHostRoom(null)
     saveActiveRoom(null)
     session = null
     coop = null
@@ -227,5 +222,6 @@ function enterRoom(room: ActiveRoom, refreshed = false) {
 
 // 重新整理網頁時只斷線、不關房，回來後自動接上
 window.addEventListener('pagehide', () => session?.suspend())
+removeOldSaves()
 const resume = activeRoom()
 if (resume) game.events.once('ready', () => enterRoom(resume, true))

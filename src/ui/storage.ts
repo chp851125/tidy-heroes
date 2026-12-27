@@ -16,7 +16,7 @@ export function write(store: 'localStorage' | 'sessionStorage', key: string, val
   }
 }
 
-/** 房主最近一次開的房間，用來回到同一個房號與進度 */
+/** 房主正在開的房間，重新整理後用同一個身分接回去 */
 export interface HostRoom {
   roomId: string
   password: string
@@ -35,8 +35,9 @@ const ACTIVE = 'tidy-active'
 const CLIENT = 'tidy-client'
 const NAME = 'tidy-name'
 
-export const lastHostRoom = () => read<HostRoom>('localStorage', HOST)
-export const saveHostRoom = (r: HostRoom) => write('localStorage', HOST, r)
+// 房間與進度只跟著這個分頁：重新整理還在，關掉分頁就消失
+export const hostRoom = () => read<HostRoom>('sessionStorage', HOST)
+export const saveHostRoom = (r: HostRoom | null) => write('sessionStorage', HOST, r)
 export const activeRoom = () => read<ActiveRoom>('sessionStorage', ACTIVE)
 export const saveActiveRoom = (r: ActiveRoom | null) => write('sessionStorage', ACTIVE, r)
 export const savedName = () => read<string>('localStorage', NAME) ?? ''

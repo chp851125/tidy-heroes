@@ -10,15 +10,20 @@ interface Stored {
   save: SaveData
 }
 
-export const clearSave = () => write('localStorage', KEY, null)
+export const clearSave = () => write('sessionStorage', KEY, null)
+
+/** 舊版把房間與進度長期留在瀏覽器，現在不保留，順手清掉。 */
+export function removeOldSaves() {
+  for (const key of [KEY, 'tidy-room']) write('localStorage', key, null)
+}
 
 /** 只讀取同一個房間的進度。 */
 export function loadSave(roomId: string): Stored | null {
-  const s = read<Stored>('localStorage', KEY)
+  const s = read<Stored>('sessionStorage', KEY)
   return s && s.roomId === roomId && isSaveData(s.save) ? s : null
 }
 
-/** 房主自動存檔。資料只有幾 KB，直接同步寫入，重新整理網頁時也來得及存。 */
+/** 房主自動存檔，只為了重新整理後能接著玩，離開房間就刪除。資料只有幾 KB，直接同步寫入也來得及。 */
 export class AutoSave {
   private saved = -1
   private timer = setInterval(() => this.save(), 2000)
@@ -36,7 +41,7 @@ export class AutoSave {
     const {revision, room} = this.coop
     if (revision === this.saved) return
     this.saved = revision
-    write('localStorage', KEY, {roomId: this.roomId, playing: room.phase === 'play', save: this.coop.toSave()} satisfies Stored)
+    write('sessionStorage', KEY, {roomId: this.roomId, playing: room.phase === 'play', save: this.coop.toSave()} satisfies Stored)
   }
 
   stop() {
