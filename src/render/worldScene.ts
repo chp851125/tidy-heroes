@@ -3,7 +3,7 @@ import {BALANCE} from '../config/balance'
 import {contains, distance, rectDistance, type Point} from '../core/geometry'
 import {isFree, movePlayer} from '../core/movement'
 import {handOf} from '../core/referee'
-import type {Effect, Item, Op, World} from '../core/world'
+import {zoneAt, type Effect, type Item, type Op, type World} from '../core/world'
 import type {Coop} from '../game/coop'
 import type {Theme} from '../themes/theme'
 import type {Hud} from '../ui/hud'
@@ -34,7 +34,8 @@ export class WorldScene extends Phaser.Scene {
   private views = new Map<number, PlayerView>()
   private ring!: Phaser.GameObjects.Image
   private shelfGlow!: Phaser.GameObjects.Rectangle
-  private shelfImages: Phaser.GameObjects.Image[] = []
+  /** 已放滿的架子上的星星 */
+  private badges = new Map<number, Phaser.GameObjects.Image>()
   private focus!: Phaser.GameObjects.Zone
   private pos: Point = {x: 0, y: 0}
   private keys!: Record<'W' | 'A' | 'S' | 'D', Phaser.Input.Keyboard.Key>
@@ -47,15 +48,14 @@ export class WorldScene extends Phaser.Scene {
     this.o = data
     this.views = new Map()
     this.sprites = []
-    this.shelfImages = []
+    this.badges = new Map()
     makeSharedTextures(this)
     makeThemeTextures(this, data.theme)
     this.world = data.coop.world!
     const {layout, map} = this.world
     this.floor = new FloorLayer(this, data.theme, layout, data.dpr > 1 ? 2 : 1)
     layout.shelves.forEach(s => {
-      const image = this.add.image(s.x - SHELF_TEX.x, s.y - SHELF_TEX.y, shelfKey(map.id, s.cat)).setOrigin(0).setScale(1 / RES).setDepth(s.y + s.h)
-      this.shelfImages.push(image)
+      this.add.image(s.x - SHELF_TEX.x, s.y - SHELF_TEX.y, shelfKey(map.id, s.cat)).setOrigin(0).setScale(1 / RES).setDepth(s.y + s.h)
     })
     for (const d of layout.decor) {
       if (map.decor[d.kind].flat) continue
@@ -102,6 +102,9 @@ export class WorldScene extends Phaser.Scene {
 
   private placeAll() {
     for (const i of this.world.items) this.place(i)
+    for (const b of this.badges.values()) b.destroy()
+    this.badges.clear()
+    this.world.shelves.forEach((_, n) => this.world.shelfDone(n) && this.badge(n))
   }
 
   /** 依物品目前狀態擺到正確的位置。 */
@@ -118,7 +121,8 @@ export class WorldScene extends Phaser.Scene {
   }
 
   /** 裁定結果的動畫。 */
-  playOp(op: Op, _effect: Effect) {
+  playOp(op: Op, effect: Effect) {
+    this.celebrate(effect)
     if (op.p === this.o.coop.mySlot) this.explain(op)
     for (const id of op.i) {
       const item = this.world.items[id]
@@ -172,6 +176,34 @@ export class WorldScene extends Phaser.Scene {
     this.tweens.add({targets: t, y: y - 34, alpha: {from: 1, to: 0}, duration: 1500, ease: 'Cubic.easeIn', onComplete: () => t.destroy()})
   }
 
+  /** 放滿一排：架子灑星星、掛上完成徽章；整區完成：整區亮一下。 */
+  private celebrate(effect: Effect) {
+    const {layout} = this.world
+    for (const n of effect.shelvesDone) {
+      const s = layout.shelves[n]
+      this.badge(n)
+      for (let i = 0; i < 14; i++) this.time.delayedCall(i * 35, () => this.sparkle(s.x + Math.random() * s.w, s.y - 20 + Math.random() * s.h, s.y + s.h + 1))
+    }
+    for (const n of effect.complete ? layout.zones.keys() : effect.zonesDone) {
+      const z = layout.zones[n]
+      const glow = this.add.rectangle(z.x, z.y, z.w, z.h, 0xfff3b8, 0.5).setOrigin(0).setDepth(97_000)
+      this.tweens.add({targets: glow, alpha: 0, duration: 1600, ease: 'Sine.easeOut', onComplete: () => glow.destroy()})
+      for (let i = 0; i < 50; i++) this.time.delayedCall(i * 24, () => this.sparkle(z.x + Math.random() * z.w, z.y + Math.random() * z.h, 97_100))
+    }
+  }
+
+  private badge(shelf: number) {
+    if (this.badges.has(shelf)) return
+    const s = this.world.layout.shelves[shelf]
+    const b = this.add.image(s.x + s.w - 16, s.y - 24, 'star').setScale(1.35 / RES).setDepth(s.y + s.h + 0.3)
+    this.badges.set(shelf, b)
+  }
+
+  sparkle(x: number, y: number, depth: number) {
+    const s = this.add.image(x, y, Math.random() < 0.5 ? 'spark' : 'star').setDepth(depth).setScale(0)
+    this.tweens.add({targets: s, scale: (0.5 + Math.random() * 0.7) / RES, angle: 90, y: y - 22, duration: 420, yoyo: true, ease: 'Sine.easeOut', onComplete: () => s.destroy()})
+  }
+
   private handsOf(slot: number): Point {
     const p = this.o.coop.players.get(slot)
     return p ? {x: p.view.x, y: p.view.y - 80} : {x: this.pos.x, y: this.pos.y - 80}
@@ -204,7 +236,7 @@ export class WorldScene extends Phaser.Scene {
     this.o.coop.act(t.kind === 'item' ? {a: 'pick', i: t.item.id} : {a: 'put', i: t.shelf})
   }
 
-  update(_time: number, delta: number) {
+  update(time: number, delta: number) {
     const {coop, hud, nameOf} = this.o
     const {world} = this
     const dt = delta / 1000
@@ -230,7 +262,12 @@ export class WorldScene extends Phaser.Scene {
     const pointer = this.input.activePointer
     this.hover(this.target(pointer))
     const {x, y, width, height} = this.cameras.main.worldView
-    this.floor!.update({x, y, w: width, h: height})
+    const view = {x, y, w: width, h: height}
+    this.floor!.update(view)
+    hud.minimap.draw(time, coop.players, coop.mySlot, view)
+    hud.setZone(zoneAt(world.layout, this.pos))
+    const {dpr} = this.o
+    hud.seeThrough({x: this.pos.x - x, y: this.pos.y - y - 40}, {x: pointer.x / dpr, y: pointer.y / dpr})
     hud.setHands(world, world.held(coop.mySlot), coop.powers.carry)
   }
 

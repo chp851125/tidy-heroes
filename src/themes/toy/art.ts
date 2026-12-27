@@ -201,6 +201,19 @@ export const decor: Theme['decor'] = {
       p.d(`M${x} -166l16 5l-16 6Z`, '#ff8fb4')
     }
   },
+  blocks(p) {
+    p.shadow(0, -3, 72, 12)
+    const cube = (x: number, y: number, f: string, mark: string) => {
+      p.rr(x, y, 40, 40, 5, f)
+      p.rr(x + 6, y + 6, 28, 28, 4, light(f, 0.55), {line: 1})
+      p.text(mark, x + 20, y + 21, 19, dark(f, 0.5))
+    }
+    cube(-64, -42, '#ef7f8f', 'ㄅ')
+    cube(-20, -42, '#5fb0e6', 'ㄆ')
+    cube(24, -42, '#77c98d', 'ㄇ')
+    cube(-40, -84, '#ffce55', 'ㄈ')
+    p.at(26, -62, () => p.d('M-22 20L0 -18L22 20Z', '#b79be8'))
+  },
   rocking(p) {
     p.shadow(0, -3, 60)
     p.ln('M-54 -14Q0 14 54 -14', '#8a5a3c', 9)

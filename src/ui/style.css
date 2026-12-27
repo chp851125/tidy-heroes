@@ -88,6 +88,23 @@ small { color: #6f5d6c; font-weight: normal; font-size: 13px; margin-left: auto;
 #players { list-style: none; margin: 8px 0; padding: 0; font-weight: normal; font-size: 15px; }
 #players li { display: flex; align-items: center; gap: 7px; padding: 2px 0; }
 .dot { width: 13px; height: 13px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, 0.3); }
+#progress { position: absolute; top: 14px; left: 14px; width: 236px; display: grid; gap: 2px; padding: 10px 12px; }
+.meter { display: grid; grid-template-columns: 5em 1fr 2.9em; gap: 8px; align-items: center; padding: 2px 5px; border-radius: 7px; font-size: 14px; font-weight: normal; line-height: 1.35; white-space: nowrap; }
+.meter b { text-align: right; font-weight: normal; }
+.meter.total { font-size: 18px; margin-bottom: 4px; } .meter.total, .meter.total b { font-weight: bold; }
+.meter.total { grid-template-columns: auto 1fr auto; }
+.meter.here { background: #fbe3cb; font-weight: bold; }
+.meter.done b { color: #2f7d4b; font-weight: bold; }
+.track { height: 8px; border-radius: 5px; background: #eadbc8; overflow: hidden; }
+.total .track { height: 11px; }
+.track i { display: block; height: 100%; width: 0; border-radius: 5px; background: var(--main); transition: width 0.3s; }
+.done .track i { background: #58b374; }
+#minimap { position: absolute; right: 14px; bottom: 14px; width: 336px; max-width: 34vw; border: 4px solid var(--paper); border-radius: 12px; box-shadow: 0 4px 14px rgba(60, 40, 90, 0.35); }
+#progress, #minimap, #hands { transition: opacity 0.2s; }
+#hud .faded { opacity: 0.22; }
+dialog { color: inherit; padding: 22px 26px; width: min(480px, calc(100vw - 32px)); line-height: 1.6; }
+dialog::backdrop { background: rgba(60, 40, 80, 0.35); }
+.finish { text-align: center; } .finish h2 { color: var(--main-dark); font-size: 26px; }
 #banner { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 20px; padding: 16px 24px; }
 #toasts { position: absolute; top: 96px; left: 50%; transform: translateX(-50%); display: grid; gap: 8px; justify-items: center; }
 .toast { font-size: 19px; animation: pop 0.25s both; }
