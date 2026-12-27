@@ -1,17 +1,20 @@
 import Phaser from 'phaser'
 import {AutoSave, clearSave, loadSave} from './game/autosave'
 import {Coop} from './game/coop'
+import {sound} from './audio/sound'
 import {newlyUnlocked} from './core/abilities'
-import type {Effect, World} from './core/world'
+import type {Effect, Op, World} from './core/world'
 import type {GameMsg} from './game/messages'
 import {startTicker} from './game/ticker'
 import {createRoomId} from './net/roomCode'
 import {CLOSE_TEXT, Session} from './net/session'
 import {connectTrystero} from './net/trysteroTransport'
+import {EMOTES} from './render/emoteArt'
 import {paintPreview} from './render/preview'
 import {WorldScene, type SceneData} from './render/worldScene'
 import {themeOf, THEMES} from './themes'
 import {h} from './ui/dom'
+import {helpOnce, openHelp} from './ui/help'
 import {Hud} from './ui/hud'
 import {Lobby} from './ui/lobby'
 import {Menu} from './ui/menu'
@@ -62,11 +65,31 @@ lobby.addExtra(
   h('button', {type: 'button', class: 'small', onClick: () => coop && void openExport(coop.toSave())}, '匯出存檔碼'),
   h('button', {type: 'button', class: 'small', onClick: () => openImport(save => void coop?.load(save))}, '匯入存檔碼')
 )
-const hud = new Hud({onLobby: () => coop?.backToLobby(), onLeave: () => session?.leave()})
+const hud = new Hud({
+  onLobby: () => coop?.backToLobby(),
+  onLeave: () => session?.leave(),
+  onEmote: i => coop?.emote(i),
+  onHelp: openHelp,
+  onMute: () => sound.toggle()
+})
+window.addEventListener('pointerdown', () => sound.unlock())
+window.addEventListener('keydown', e => {
+  sound.unlock()
+  if (e.repeat || e.ctrlKey || e.altKey || e.metaKey || hud.root.hidden || document.querySelector('dialog[open]')) return
+  if (e.code === 'KeyM') hud.showMuted(sound.toggle())
+  else if (e.code === 'KeyH') openHelp()
+  else if (/^(Digit|Numpad)[1-6]$/.test(e.code)) coop?.emote(Number(e.code.slice(-1)) - 1)
+})
 const backdrop = h('canvas', {id: 'backdrop', width: 1600, height: 900, 'aria-hidden': 'true'})
 const front = h('div', {id: 'front'}, backdrop, menu.root, lobby.root)
 document.body.append(hud.root, front)
 requestAnimationFrame(() => paintPreview(backdrop.getContext('2d')!, THEMES[0], {x: 0, y: 0, w: 1440, h: 810}, 1600 / 1440, [[0, 180, 330], [1, 1010, 640], [2, 320, 620], [3, 1290, 360], [4, 90, 600], [5, 1180, 610]], 0.5))
+
+/** 隊友的聲音小一點 */
+function opSound(op: Op, volume: number) {
+  if (op.k !== 'floor') sound.play(op.k, volume)
+  else sound.play(op.why === 'bounce' ? 'bounce' : 'drop', volume)
+}
 
 function enterRoom(room: ActiveRoom, refreshed = false) {
   const {isHost, roomId, password, name} = room
@@ -94,6 +117,7 @@ function enterRoom(room: ActiveRoom, refreshed = false) {
       onSeated: (slot, peer) => {
         c.sendSnapshot(peer)
         hud.toast(`${s.nameOf(slot)}來幫忙了`)
+        sound.play('join')
       }
     }
   )
@@ -111,14 +135,24 @@ function enterRoom(room: ActiveRoom, refreshed = false) {
       hud.updateProgress(c.world!)
       if (game.scene.isActive('world')) scene.playOp(op, effect)
       announce(c.world!, effect)
+      opSound(op, op.p === s.slot ? 1 : 0.35)
     },
     onCat: shelf => {
       const {layout, map} = c.world!
       const s = layout.shelves[shelf]
+      sound.play('meow')
       hud.toast(`貓咪盯上${map.zones[s.zone].name}的${map.cats[s.cat].name}架了！`)
       if (game.scene.isActive('world')) scene.raid(shelf)
     },
-    onRefused: r => hud.refused(r),
+    onRefused: r => {
+      hud.refused(r)
+      sound.play('no')
+    },
+    onEmote: (slot, i) => {
+      if (!EMOTES[i] || !game.scene.isActive('world')) return
+      scene.emote(slot, i)
+      sound.play('emote', slot === s.slot ? 1 : 0.6)
+    },
     onRoom: showRoom
   })
   coop = c
@@ -126,7 +160,13 @@ function enterRoom(room: ActiveRoom, refreshed = false) {
   /** 整理完一排、一區或整張地圖時的回饋 */
   function announce(world: World, effect: Effect) {
     const {map, layout} = world
-    for (const a of newlyUnlocked(world, effect.shelvesDone.length, effect.zonesDone.length)) hud.unlocked(a)
+    if (effect.complete) sound.play('complete')
+    else if (effect.zonesDone.length) sound.play('zone')
+    else if (effect.shelvesDone.length) sound.play('shelf')
+    for (const a of newlyUnlocked(world, effect.shelvesDone.length, effect.zonesDone.length)) {
+      hud.unlocked(a)
+      setTimeout(() => sound.play('unlock'), 700)
+    }
     if (effect.complete) hud.celebrate(map.name)
     else if (effect.zonesDone.length) for (const z of effect.zonesDone) hud.toast(`${map.zones[z].name}整區整理好了！`)
     else for (const n of effect.shelvesDone) hud.toast(`${map.cats[layout.shelves[n].cat].name}架放滿一排了`, 2400)
@@ -146,6 +186,7 @@ function enterRoom(room: ActiveRoom, refreshed = false) {
     front.hidden = playing
     hud.root.hidden = !playing
     if (!playing) game.scene.stop('world')
+    else helpOnce()
   }
   const exit = (message: string, keep: boolean) => {
     stopTicker()

@@ -13,7 +13,8 @@ import {FONT, light} from './pen'
 import {PlayerView} from './playerView'
 import {decorKey, decorSize, itemKey, makeSharedTextures, makeThemeTextures, RES, SHELF_TEX, shelfKey, slotAt} from './textures'
 
-const isTyping = () => document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement
+/** 正在輸入文字或開著對話框時，不要移動角色 */
+const isTyping = () => document.querySelector('dialog[open]') !== null || document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement
 /** 滑鼠離物品中心多近算是點到 */
 const CLICK_R = 30
 
@@ -107,6 +108,10 @@ export class WorldScene extends Phaser.Scene {
   resync(world: World) {
     this.world = world
     this.placeAll()
+  }
+
+  emote(slot: number, index: number) {
+    this.views.get(slot)?.emote(index)
   }
 
   raid(shelf: number) {

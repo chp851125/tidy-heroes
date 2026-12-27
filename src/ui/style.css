@@ -106,7 +106,16 @@ small { color: #6f5d6c; font-weight: normal; font-size: 13px; margin-left: auto;
 .extra { display: flex; gap: 8px; margin-top: 4px; }
 textarea { width: 100%; padding: 9px 11px; border: 1px solid var(--edge); border-radius: 10px; font: 13px/1.5 Consolas, monospace; resize: vertical; user-select: text; word-break: break-all; }
 #minimap { position: absolute; right: 14px; bottom: 14px; width: 336px; max-width: 34vw; border: 4px solid var(--paper); border-radius: 12px; box-shadow: 0 4px 14px rgba(60, 40, 90, 0.35); }
-#progress, #minimap, #hands { transition: opacity 0.2s; }
+#emotes { position: absolute; left: 14px; bottom: 14px; display: flex; gap: 4px; padding: 6px; }
+#emotes button { position: relative; padding: 4px 6px 2px; border-color: transparent; background: none; }
+#emotes button:hover { background: #fdeed8; }
+#emotes canvas { width: 28px; height: 28px; display: block; }
+#emotes small { display: block; text-align: center; line-height: 1.1; }
+#room-info .row + .row { margin-top: 6px; }
+.help table { width: 100%; border-collapse: collapse; margin: 10px 0; }
+.help th { text-align: left; white-space: nowrap; padding: 6px 16px 6px 0; }
+.help td { padding: 6px 0; } .help tr + tr { border-top: 1px solid #eee0cc; }
+#progress, #minimap, #hands, #emotes { transition: opacity 0.2s; }
 #hud .faded { opacity: 0.22; }
 dialog { color: inherit; padding: 22px 26px; width: min(480px, calc(100vw - 32px)); line-height: 1.6; }
 dialog::backdrop { background: rgba(60, 40, 80, 0.35); }
