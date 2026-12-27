@@ -29,7 +29,7 @@ export class PlayerView {
 
   /** 頭上最高一件物品的上方，表情要放在這裡 */
   top(y: number) {
-    return y - 92 - this.held.length * 20
+    return y - 96 - this.held.length * 20
   }
 
   update(x: number, y: number, moving: boolean, dt: number, world: World, items: Item[]) {
@@ -49,7 +49,7 @@ export class PlayerView {
       for (const h of this.held) h.destroy()
       this.held = items.map(i => this.scene.add.image(0, 0, itemKey(world.map.id, i.cat, i.kind, i.color)).setScale(0.86 / RES))
     }
-    this.held.forEach((h, n) => h.setPosition(x + (n % 2 ? 3 : -3) + Math.sin(this.walk * 2 + n) * (moving ? 1.2 : 0), y - bob - 82 - n * 20).setDepth(y + 0.4 + n * 0.01))
+    this.held.forEach((h, n) => h.setPosition(x + (n % 2 ? 3 : -3) + Math.sin(this.walk * 2 + n) * (moving ? 1.2 : 0), y - bob - 94 - n * 20).setDepth(y + 0.4 + n * 0.01))
   }
 
   setName(name: string) {

@@ -1,5 +1,7 @@
 import type {Refusal} from '../core/referee'
 import type {Item, World} from '../core/world'
+import type {RosterEntry} from '../net/protocol'
+import {HEROES} from '../render/heroArt'
 import {itemCanvas} from '../render/textures'
 import type {Theme} from '../themes/theme'
 import {h} from './dom'
@@ -12,6 +14,11 @@ const REFUSED: Record<Refusal, string> = {
   'shelf-full': '這個架子滿了，找找別的同類架子'
 }
 
+export interface HudActions {
+  onLobby(): void
+  onLeave(): void
+}
+
 /** 遊戲中的介面。 */
 export class Hud {
   readonly root: HTMLElement
@@ -21,8 +28,59 @@ export class Hud {
   private theme!: Theme
   private lastRefusal = {text: '', at: 0}
 
-  constructor() {
-    this.root = h('div', {id: 'hud', hidden: true}, this.hands, this.toasts)
+  private players = h('ul', {id: 'players'})
+  private roomTag = h('span')
+  private roomId = ''
+  private lobbyBtn: HTMLButtonElement
+  private banner = h('div', {id: 'banner', class: 'sticker', role: 'status', hidden: true})
+
+  constructor(actions: HudActions) {
+    this.lobbyBtn = h('button', {type: 'button', class: 'small', onClick: () => actions.onLobby()}, '回大廳')
+    this.root = h(
+      'div',
+      {id: 'hud', hidden: true},
+      h(
+        'div',
+        {id: 'room-info', class: 'sticker'},
+        h('div', {class: 'row'}, this.roomTag, h('button', {type: 'button', class: 'small', onClick: () => void this.copyRoom()}, '複製')),
+        this.players,
+        h('div', {class: 'row'}, this.lobbyBtn, h('button', {type: 'button', class: 'small', onClick: () => actions.onLeave()}, '離開房間'))
+      ),
+      this.hands,
+      this.toasts,
+      this.banner
+    )
+  }
+
+  setRoom(roomId: string, isHost: boolean) {
+    this.roomId = roomId
+    this.roomTag.textContent = `房號 ${roomId}`
+    this.lobbyBtn.hidden = !isHost
+  }
+
+  private async copyRoom() {
+    try {
+      await navigator.clipboard.writeText(this.roomId)
+      this.toast('已複製房號')
+    } catch {
+      this.toast('無法自動複製，請直接把房號唸給朋友')
+    }
+  }
+
+  setRoster(players: RosterEntry[], mySlot: number) {
+    this.players.replaceChildren(
+      ...players.map(p => {
+        const dot = h('i', {class: 'dot'})
+        dot.style.background = HEROES[p.slot].color
+        const note = [p.slot === 0 && '房主', p.slot === mySlot && '你'].filter(Boolean).join('、')
+        return h('li', {}, dot, h('span', {}, p.name), note ? h('small', {}, note) : null)
+      })
+    )
+  }
+
+  setBanner(text: string) {
+    this.banner.textContent = text
+    this.banner.hidden = text === ''
   }
 
   setTheme(theme: Theme) {

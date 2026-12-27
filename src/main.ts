@@ -1,9 +1,18 @@
 import Phaser from 'phaser'
-import {Coop, type Link} from './game/coop'
+import {Coop} from './game/coop'
+import type {GameMsg} from './game/messages'
 import {startTicker} from './game/ticker'
+import {createRoomId} from './net/roomCode'
+import {CLOSE_TEXT, Session} from './net/session'
+import {connectTrystero} from './net/trysteroTransport'
+import {paintPreview} from './render/preview'
 import {WorldScene, type SceneData} from './render/worldScene'
 import {themeOf, THEMES} from './themes'
+import {h} from './ui/dom'
 import {Hud} from './ui/hud'
+import {Lobby} from './ui/lobby'
+import {Menu} from './ui/menu'
+import {activeRoom, clientId, lastHostRoom, saveActiveRoom, saveHostRoom, type ActiveRoom} from './ui/storage'
 import './ui/style.css'
 
 const dpr = () => Math.min(2, Math.max(1, window.devicePixelRatio || 1))
@@ -21,23 +30,115 @@ window.addEventListener('resize', () => {
   game.scale.resize(innerWidth * dpr(), innerHeight * dpr())
 })
 
-const hud = new Hud()
-document.body.append(hud.root)
+let session: Session | null = null
+let coop: Coop | null = null
 
-const solo: Link = {isHost: true, slot: 0, send: () => {}, sendToHost: () => {}, slotOf: () => 0}
-const coop = new Coop(solo, THEMES.map(t => t.map), {
-  onWorld: world => {
-    const theme = themeOf(world.map.id)!
-    hud.setTheme(theme)
-    hud.root.hidden = false
-    game.scene.start('world', {coop, hud, theme, dpr: dpr(), nameOf: () => ''} satisfies SceneData)
+const menu = new Menu({
+  onCreate: (password, name) => {
+    const roomId = createRoomId()
+    saveHostRoom({roomId, password, cid: crypto.randomUUID(), since: Date.now()})
+    enterRoom({isHost: true, roomId, password, name})
   },
-  onOp: (op, effect) => {
-    if (game.scene.isActive('world')) scene.playOp(op, effect)
+  onJoin: (roomId, password, name) => enterRoom({isHost: false, roomId, password, name}),
+  onReturn: name => {
+    const last = lastHostRoom()
+    if (last) enterRoom({isHost: true, roomId: last.roomId, password: last.password, name: name || '房主'})
   },
-  onRefused: r => hud.refused(r)
+  onCancel: () => session?.leave()
 })
-// 只在本機開發時提供，方便自動化測試直接操作遊戲狀態
-if (import.meta.env.DEV) Object.assign(window, {tidy: {coop, scene, game}})
-game.events.once('ready', () => coop.start())
-startTicker(50, () => coop.tick(performance.now()))
+const lobby = new Lobby({
+  onChoose: map => coop?.chooseMap(map),
+  onStart: () => coop?.start(),
+  onReset: map => coop?.resetMap(map),
+  onLeave: () => session?.leave()
+})
+const hud = new Hud({onLobby: () => coop?.backToLobby(), onLeave: () => session?.leave()})
+const backdrop = h('canvas', {id: 'backdrop', width: 1600, height: 900, 'aria-hidden': 'true'})
+const front = h('div', {id: 'front'}, backdrop, menu.root, lobby.root)
+document.body.append(hud.root, front)
+requestAnimationFrame(() => paintPreview(backdrop.getContext('2d')!, THEMES[0], {x: 0, y: 0, w: 1440, h: 810}, 1600 / 1440, [[0, 180, 330], [1, 1010, 640], [2, 320, 620], [3, 1290, 360], [4, 90, 600], [5, 1180, 610]], 0.5))
+
+function enterRoom(room: ActiveRoom) {
+  const {isHost, roomId, password, name} = room
+  const last = lastHostRoom()
+  menu.setBusy(isHost ? '正在開房…' : '正在尋找房間，通常需要幾秒鐘…')
+  const s: Session = new Session(
+    {isHost, config: {roomId, password}, name, cid: isHost && last ? last.cid : clientId(), since: last?.since},
+    connectTrystero,
+    {
+      onState: (state, reason) => {
+        if (state === 'playing') {
+          saveActiveRoom(room)
+          hud.setBanner('')
+        } else if (state === 'reconnecting') {
+          c.onDisconnected()
+          hud.setBanner('和房主的連線中斷，正在等房主回來…')
+        } else if (state === 'closed') exit(reason ? CLOSE_TEXT[reason] : '')
+      },
+      onRoster: players => {
+        hud.setRoster(players, s.slot)
+        lobby.setRoster(players, s.slot)
+        c.onRoster(players.map(p => p.slot))
+      },
+      onMessage: (msg, peer) => c.onMessage(msg as GameMsg, peer),
+      onSeated: (slot, peer) => {
+        c.sendSnapshot(peer)
+        hud.toast(`${s.nameOf(slot)}來幫忙了`)
+      }
+    }
+  )
+  session = s
+  const c: Coop = new Coop(s, THEMES.map(t => t.map), {
+    onWorld: world => {
+      const theme = themeOf(world.map.id)!
+      hud.setTheme(theme)
+      // 同一張地圖的重新同步不必整個重開
+      if (game.scene.isActive('world') && scene.shows(world)) return scene.resync(world)
+      game.scene.stop('world')
+      game.scene.start('world', {coop: c, hud, theme, dpr: dpr(), nameOf: slot => s.nameOf(slot)} satisfies SceneData)
+    },
+    onOp: (op, effect) => {
+      if (game.scene.isActive('world')) scene.playOp(op, effect)
+    },
+    onRefused: r => hud.refused(r),
+    onRoom: showRoom
+  })
+  coop = c
+  const stopTicker = startTicker(50, () => c.tick(performance.now()))
+  // 只在本機開發時提供，方便自動化測試直接操作遊戲狀態
+  if (import.meta.env.DEV) Object.assign(window, {tidy: {coop: c, session: s, scene, game}})
+
+  function showRoom() {
+    const playing = c.room.phase === 'play'
+    menu.hide()
+    lobby.open(roomId, password, isHost)
+    lobby.setRoom(c.room)
+    lobby.setRoster(s.roster, s.slot)
+    hud.setRoom(roomId, isHost)
+    hud.setRoster(s.roster, s.slot)
+    front.hidden = playing
+    hud.root.hidden = !playing
+    if (!playing) game.scene.stop('world')
+  }
+  const exit = (message: string) => {
+    stopTicker()
+    saveActiveRoom(null)
+    session = null
+    coop = null
+    game.scene.stop('world')
+    hud.setBanner('')
+    hud.root.hidden = true
+    lobby.hide()
+    front.hidden = false
+    menu.show(message)
+  }
+  if (isHost) {
+    saveActiveRoom(room)
+    showRoom()
+  }
+}
+
+// 重新整理網頁時只斷線、不關房，回來後自動接上
+window.addEventListener('pagehide', () => session?.suspend())
+const resume = activeRoom()
+if (resume) game.events.once('ready', () => enterRoom(resume))
