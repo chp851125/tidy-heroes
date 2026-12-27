@@ -7,6 +7,7 @@ import {zoneAt, type Effect, type Item, type Op, type World} from '../core/world
 import type {Coop} from '../game/coop'
 import type {Theme} from '../themes/theme'
 import type {Hud} from '../ui/hud'
+import {CatView} from './catView'
 import {FloorLayer} from './floorLayer'
 import {FONT, light} from './pen'
 import {PlayerView} from './playerView'
@@ -36,6 +37,7 @@ export class WorldScene extends Phaser.Scene {
   private shelfGlow!: Phaser.GameObjects.Rectangle
   /** 已放滿的架子上的星星 */
   private badges = new Map<number, Phaser.GameObjects.Image>()
+  private cat: CatView | null = null
   private focus!: Phaser.GameObjects.Zone
   private pos: Point = {x: 0, y: 0}
   private keys!: Record<'W' | 'A' | 'S' | 'D', Phaser.Input.Keyboard.Key>
@@ -65,6 +67,7 @@ export class WorldScene extends Phaser.Scene {
     this.ring = this.add.image(0, 0, 'ring').setScale(0.9 / RES).setVisible(false)
     this.shelfGlow = this.add.rectangle(0, 0, 10, 10).setOrigin(0).setStrokeStyle(5, 0xfff0a0, 0.95).setVisible(false)
     this.placeAll()
+    this.cat = map.cat ? new CatView(this, this.world) : null
 
     this.keys = this.input.keyboard!.addKeys('W,A,S,D', false) as typeof this.keys
     this.focus = this.add.zone(0, 0, 1, 1)
@@ -98,6 +101,10 @@ export class WorldScene extends Phaser.Scene {
   resync(world: World) {
     this.world = world
     this.placeAll()
+  }
+
+  raid(shelf: number) {
+    this.cat?.raid(shelf)
   }
 
   private placeAll() {
@@ -247,6 +254,7 @@ export class WorldScene extends Phaser.Scene {
     this.focus.setPosition(this.pos.x, this.pos.y)
     coop.setLocal(this.pos, dir.x !== 0 || dir.y !== 0)
     coop.smooth(dt)
+    this.cat?.update(delta)
 
     for (const [slot, view] of this.views)
       if (!coop.players.has(slot)) {
