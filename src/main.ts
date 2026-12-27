@@ -103,6 +103,12 @@ function enterRoom(room: ActiveRoom) {
       if (game.scene.isActive('world')) scene.playOp(op, effect)
       announce(c.world!, effect)
     },
+    onCat: shelf => {
+      const {layout, map} = c.world!
+      const s = layout.shelves[shelf]
+      hud.toast(`貓咪盯上${map.zones[s.zone].name}的${map.cats[s.cat].name}架了！`)
+      if (game.scene.isActive('world')) scene.raid(shelf)
+    },
     onRefused: r => hud.refused(r),
     onRoom: showRoom
   })
