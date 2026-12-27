@@ -15,12 +15,14 @@ const settle = (ms = 1) => vi.advanceTimersByTimeAsync(ms)
 function open(isHost: boolean, cid: string, o: {password?: string; name?: string; since?: number} = {}) {
   const log: [SessionState, CloseReason | undefined][] = []
   const seated: number[] = []
+  const strangers: number[] = []
   const session = new Session({isHost, config: {roomId: 'R', password: o.password ?? 'pw'}, cid, name: o.name ?? cid, since: o.since}, net.connect, {
     onState: (s, r) => log.push([s, r]),
     onRoster: () => {},
-    onSeated: s => seated.push(s)
+    onSeated: s => seated.push(s),
+    onStranger: () => strangers.push(1)
   })
-  return {session, seated, reason: () => log.at(-1)?.[1]}
+  return {session, seated, strangers, reason: () => log.at(-1)?.[1]}
 }
 
 describe('房間流程', () => {
@@ -64,6 +66,7 @@ describe('房間流程', () => {
     const bad = open(false, 'bad', {password: 'oops'})
     await settle(TIMING.passwordGraceMs + 10)
     expect(bad.reason()).toBe('wrong-password')
+    expect(host.strangers.length).toBeGreaterThan(0)
     expect([host.session.state, ok.session.state]).toEqual(['playing', 'playing'])
   })
 
