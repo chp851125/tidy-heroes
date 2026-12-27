@@ -10,6 +10,7 @@ import {HEROES} from '../render/heroArt'
 import {itemCanvas} from '../render/textures'
 import type {Theme} from '../themes/theme'
 import {h} from './dom'
+import {LeaveButton} from './leaveButton'
 import {Minimap} from './minimap'
 
 const REFUSED: Record<Refusal, string> = {
@@ -75,7 +76,10 @@ export class Hud {
 
   private emotes: HTMLElement
 
+  private leaveBtn: LeaveButton
+
   constructor(actions: HudActions) {
+    this.leaveBtn = new LeaveButton(() => actions.onLeave())
     this.emotes = h(
       'div',
       {id: 'emotes', class: 'sticker'},
@@ -93,7 +97,7 @@ export class Hud {
         h('div', {class: 'row'}, this.roomTag, h('button', {type: 'button', class: 'small', onClick: () => void this.copyRoom()}, '複製')),
         this.players,
         h('div', {class: 'row'}, h('button', {type: 'button', class: 'small', onClick: () => actions.onHelp()}, '說明'), this.muteBtn),
-        h('div', {class: 'row'}, this.lobbyBtn, h('button', {type: 'button', class: 'small', onClick: () => actions.onLeave()}, '離開房間'))
+        h('div', {class: 'row'}, this.lobbyBtn, this.leaveBtn.root)
       ),
       this.emotes,
       this.progress,
@@ -111,6 +115,7 @@ export class Hud {
     this.roomId = roomId
     this.roomTag.textContent = `房號 ${roomId}`
     this.lobbyBtn.hidden = !isHost
+    this.leaveBtn.isHost = isHost
   }
 
   private async copyRoom() {
