@@ -1,7 +1,6 @@
 import {h} from './dom'
-import {read, write} from './storage'
+import {COOKIES, readCookie, writeCookie} from './cookie'
 
-const KEY = 'tidy-help-seen'
 const row = (keys: string, text: string) => h('tr', {}, h('th', {scope: 'row'}, keys), h('td', {}, text))
 
 export function openHelp() {
@@ -22,7 +21,7 @@ export function openHelp() {
 
 /** 第一次進遊戲時自動打開一次 */
 export function helpOnce() {
-  if (read<boolean>('localStorage', KEY)) return
-  write('localStorage', KEY, true)
+  if (readCookie<boolean>(COOKIES.help)) return
+  writeCookie(COOKIES.help, true)
   openHelp()
 }

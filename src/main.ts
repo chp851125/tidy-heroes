@@ -1,5 +1,5 @@
 import Phaser from 'phaser'
-import {AutoSave, clearSave, loadSave, removeOldSaves} from './game/autosave'
+import {AutoSave, clearSave, loadSave} from './game/autosave'
 import {Coop} from './game/coop'
 import {sound} from './audio/sound'
 import {newlyUnlocked} from './core/abilities'
@@ -13,6 +13,7 @@ import {EMOTES} from './render/emoteArt'
 import {paintPreview} from './render/preview'
 import {WorldScene, type SceneData} from './render/worldScene'
 import {themeOf, THEMES} from './themes'
+import {renewCookies} from './ui/cookie'
 import {h} from './ui/dom'
 import {helpOnce, openHelp} from './ui/help'
 import {Hud} from './ui/hud'
@@ -187,8 +188,9 @@ function enterRoom(room: ActiveRoom, refreshed = false) {
     hud.setRoster(s.roster, s.slot)
     front.hidden = playing
     hud.root.hidden = !playing
-    if (!playing) game.scene.stop('world')
-    else helpOnce()
+    if (!playing) return void game.scene.stop('world')
+    helpOnce()
+    renewCookies()
   }
   const exit = (message: string) => {
     stopTicker()
@@ -222,6 +224,5 @@ function enterRoom(room: ActiveRoom, refreshed = false) {
 
 // 重新整理網頁時只斷線、不關房，回來後自動接上
 window.addEventListener('pagehide', () => session?.suspend())
-removeOldSaves()
 const resume = activeRoom()
 if (resume) game.events.once('ready', () => enterRoom(resume, true))

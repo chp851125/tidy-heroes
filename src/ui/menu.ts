@@ -139,7 +139,7 @@ export class Menu {
       'details',
       {},
       h('summary', {}, '進階：連不上時的 TURN 設定（選填）'),
-      h('p', {class: 'hint'}, '沒填就直接連線，大多數網路不需要。內容只存在這台電腦的瀏覽器。'),
+      h('p', {class: 'hint'}, '沒填就直接連線，大多數網路不需要。內容只存在這個分頁，關掉就要重填。'),
       h('label', {for: 'turn-url'}, 'TURN 網址'),
       url,
       h('label', {for: 'turn-user'}, '使用者名稱'),
