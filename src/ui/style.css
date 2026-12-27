@@ -27,6 +27,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 button.primary { background: var(--main); border-color: var(--main-dark); color: #fff; }
 button.primary:hover { background: var(--main-dark); }
 button.small { padding: 4px 11px; font-size: 14px; }
+button.danger, button.danger:hover { background: #b3304f; border-color: #8f2440; color: #fff; }
 :focus-visible { outline: 3px solid #4a90dc; outline-offset: 2px; }
 
 .panel, .sticker {

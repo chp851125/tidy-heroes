@@ -5,6 +5,7 @@ import {HEROES} from '../render/heroArt'
 import {heroCanvas, paintPreview} from '../render/preview'
 import {THEMES} from '../themes'
 import {h} from './dom'
+import {LeaveButton} from './leaveButton'
 
 export interface LobbyActions {
   onChoose(map: string): void
@@ -28,6 +29,7 @@ export class Lobby {
   private room: RoomState | null = null
   private isHost = false
   private confirming = false
+  private leaveBtn = new LeaveButton(() => this.actions.onLeave())
   readonly root: HTMLElement
 
   constructor(private actions: LobbyActions) {
@@ -49,7 +51,7 @@ export class Lobby {
         h('p', {class: 'pass'}, '密碼 ', this.pass),
         this.crewTitle,
         this.crew,
-        h('button', {type: 'button', class: 'small', onClick: () => this.actions.onLeave()}, '離開房間')
+        this.leaveBtn.root
       ),
       h('section', {class: 'maps'}, h('h2', {}, '今天整理哪裡？'), h('div', {class: 'cards'}, ...cards.map(c => c.root)), h('div', {class: 'buttons'}, this.startBtn, this.resetBtn), this.waiting, this.extra)
     )
@@ -70,7 +72,7 @@ export class Lobby {
   open(roomId: string, password: string, isHost: boolean) {
     this.code.textContent = roomId
     this.pass.textContent = password
-    this.isHost = isHost
+    this.isHost = this.leaveBtn.isHost = isHost
     this.root.hidden = false
     this.root.classList.toggle('guest', !isHost)
     this.startBtn.hidden = this.extra.hidden = !isHost
