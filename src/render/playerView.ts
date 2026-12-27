@@ -32,6 +32,26 @@ export class PlayerView {
     return y - 96 - this.held.length * 20
   }
 
+  private bubble: Phaser.GameObjects.Image | null = null
+  private bubbleLeft = 0
+
+  /** 頭上冒出表情，新的會取代舊的 */
+  emote(index: number) {
+    this.bubble?.destroy()
+    this.bubble = this.scene.add.image(0, 0, `emote-${index}`).setOrigin(0.5, 62 / 68).setScale(0).setDepth(99_400)
+    this.scene.tweens.add({targets: this.bubble, scale: 1 / RES, duration: 220, ease: 'Back.easeOut'})
+    this.bubbleLeft = 2.6
+  }
+
+  private updateBubble(x: number, y: number, dt: number) {
+    if (!this.bubble) return
+    this.bubbleLeft -= dt
+    this.bubble.setPosition(x, this.top(y) + 14).setAlpha(Math.min(1, this.bubbleLeft * 4))
+    if (this.bubbleLeft > 0) return
+    this.bubble.destroy()
+    this.bubble = null
+  }
+
   update(x: number, y: number, moving: boolean, dt: number, world: World, items: Item[]) {
     this.walk = moving ? this.walk + dt * 9 : 0
     const step = moving ? 1 + (Math.floor(this.walk) % 2) : 0
@@ -42,6 +62,8 @@ export class PlayerView {
     this.body.setTexture(`hero-${this.slot}-${step}-${items.length ? 1 : 0}`).setPosition(x, y - bob).setDepth(y)
     this.shadow.setPosition(x + 2, y - 2).setDepth(y - 0.5)
     this.tag.setPosition(x, y + 6).setDepth(y + 0.3)
+
+    this.updateBubble(x, y, dt)
 
     const key = items.map(i => i.id).join()
     if (key !== this.heldKey) {
@@ -60,6 +82,7 @@ export class PlayerView {
   }
 
   destroy() {
+    this.bubble?.destroy()
     for (const o of [this.shadow, this.body, this.tag, ...this.held]) o.destroy()
   }
 }

@@ -3,6 +3,7 @@ import {SHELF} from '../core/layout'
 import type {MapDef} from '../core/mapDef'
 import {BALANCE} from '../config/balance'
 import type {Theme} from '../themes/theme'
+import {drawEmoteBubble, EMOTES} from './emoteArt'
 import {drawHero, HERO, HEROES} from './heroArt'
 import {dark, light, mix, Pen, type Ctx} from './pen'
 
@@ -129,6 +130,12 @@ export function makeThemeTextures(scene: Phaser.Scene, theme: Theme) {
 }
 
 export function makeSharedTextures(scene: Phaser.Scene) {
+  EMOTES.forEach((_, i) =>
+    make(scene, `emote-${i}`, 56, 68, c => {
+      c.translate(28, 62)
+      drawEmoteBubble(c, i)
+    })
+  )
   HEROES.forEach((_, i) => {
     for (let step = 0; step < 3; step++)
       for (const carry of [false, true]) make(scene, `hero-${i}-${step}-${carry ? 1 : 0}`, HERO.w, HERO.h, c => drawHero(c, i, step, carry))
