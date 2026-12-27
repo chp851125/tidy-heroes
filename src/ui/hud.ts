@@ -1,9 +1,11 @@
+import {sound} from '../audio/sound'
 import type {Ability} from '../config/balance'
 import {abilityStates} from '../core/abilities'
 import type {Point} from '../core/geometry'
 import type {Refusal} from '../core/referee'
 import type {Item, World} from '../core/world'
 import type {RosterEntry} from '../net/protocol'
+import {emoteCanvas, EMOTES} from '../render/emoteArt'
 import {HEROES} from '../render/heroArt'
 import {itemCanvas} from '../render/textures'
 import type {Theme} from '../themes/theme'
@@ -20,6 +22,9 @@ const REFUSED: Record<Refusal, string> = {
 
 export interface HudActions {
   onLobby(): void
+  onEmote(index: number): void
+  onHelp(): void
+  onMute(): boolean
   onLeave(): void
 }
 
@@ -64,9 +69,19 @@ export class Hud {
   private roomTag = h('span')
   private roomId = ''
   private lobbyBtn: HTMLButtonElement
+  private muteBtn: HTMLButtonElement
   private banner = h('div', {id: 'banner', class: 'sticker', role: 'status', hidden: true})
 
+  private emotes: HTMLElement
+
   constructor(actions: HudActions) {
+    this.emotes = h(
+      'div',
+      {id: 'emotes', class: 'sticker'},
+      ...EMOTES.map((e, i) => h('button', {type: 'button', title: `${e.name}（按 ${i + 1}）`, 'aria-label': `表情：${e.name}`, onClick: () => actions.onEmote(i)}, emoteCanvas(i, 28), h('small', {}, String(i + 1))))
+    )
+    this.muteBtn = h('button', {type: 'button', class: 'small', onClick: () => this.showMuted(actions.onMute())})
+    this.showMuted(sound.muted)
     this.lobbyBtn = h('button', {type: 'button', class: 'small', onClick: () => actions.onLobby()}, '回大廳')
     this.root = h(
       'div',
@@ -76,14 +91,20 @@ export class Hud {
         {id: 'room-info', class: 'sticker'},
         h('div', {class: 'row'}, this.roomTag, h('button', {type: 'button', class: 'small', onClick: () => void this.copyRoom()}, '複製')),
         this.players,
+        h('div', {class: 'row'}, h('button', {type: 'button', class: 'small', onClick: () => actions.onHelp()}, '說明'), this.muteBtn),
         h('div', {class: 'row'}, this.lobbyBtn, h('button', {type: 'button', class: 'small', onClick: () => actions.onLeave()}, '離開房間'))
       ),
+      this.emotes,
       this.progress,
       this.minimap.root,
       this.hands,
       this.toasts,
       this.banner
     )
+  }
+
+  showMuted(muted: boolean) {
+    this.muteBtn.textContent = muted ? '打開聲音' : '關閉聲音'
   }
 
   setRoom(roomId: string, isHost: boolean) {
@@ -152,7 +173,7 @@ export class Hud {
 
   /** 角色或滑鼠跑到面板底下時讓面板變淡，才看得到後面的東西。座標為畫面像素。 */
   seeThrough(player: Point, pointer: Point) {
-    for (const el of [this.progress, this.minimap.root, this.hands]) {
+    for (const el of [this.progress, this.minimap.root, this.hands, this.emotes]) {
       const r = el.getBoundingClientRect()
       const under = (p: Point, d: number) => p.x > r.left - d && p.x < r.right + d && p.y > r.top - d && p.y < r.bottom + d
       el.classList.toggle('faded', under(player, 50) || under(pointer, 10))
