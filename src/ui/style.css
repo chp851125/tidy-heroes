@@ -1,0 +1,51 @@
+:root {
+  --ink: #4a3a4c;
+  --paper: #fffaf0;
+  --edge: #d9bfa0;
+  --main: #d9577f;
+  --main-dark: #b23a63;
+  --red: #b03a34;
+  font-family: 'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', sans-serif;
+  color: var(--ink);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body, #game { margin: 0; height: 100%; overflow: hidden; background: #f0d9b4; user-select: none; }
+#game canvas { display: block; }
+
+button, input { font: inherit; color: inherit; }
+button {
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  background: #fffefa;
+  padding: 9px 18px;
+  font-weight: bold;
+  cursor: pointer;
+}
+button:hover { background: #fdeed8; }
+button:disabled { opacity: 0.5; cursor: default; }
+button.primary { background: var(--main); border-color: var(--main-dark); color: #fff; }
+button.primary:hover { background: var(--main-dark); }
+button.small { padding: 4px 11px; font-size: 14px; }
+:focus-visible { outline: 3px solid #4a90dc; outline-offset: 2px; }
+
+.panel, .sticker {
+  background: var(--paper);
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  box-shadow: 0 6px 20px rgba(60, 40, 90, 0.22);
+}
+.sticker { padding: 8px 14px; font-weight: bold; }
+.row { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+
+#hud { position: fixed; inset: 0; pointer-events: none; }
+#hud button, #hud dialog { pointer-events: auto; }
+#hands { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 8px; padding: 8px 10px; }
+.hand { width: 66px; height: 74px; display: grid; justify-items: center; align-content: space-between; border-radius: 10px; background: #f6ead9; padding: 3px 3px 4px; }
+.hand canvas { width: 46px; height: 46px; }
+.hand b { max-width: 100%; padding: 0 9px; border-radius: 9px; font-size: 14px; line-height: 20px; color: #3b2338; }
+.hand.empty { align-content: center; color: #8d7a88; font-weight: normal; }
+#toasts { position: absolute; top: 96px; left: 50%; transform: translateX(-50%); display: grid; gap: 8px; justify-items: center; }
+.toast { font-size: 19px; animation: pop 0.25s both; }
+@keyframes pop { from { opacity: 0; transform: translateY(12px) scale(0.9); } }
+@media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
