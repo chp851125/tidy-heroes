@@ -1,0 +1,262 @@
+import Phaser from 'phaser'
+import {BALANCE} from '../config/balance'
+import {contains, distance, rectDistance, type Point} from '../core/geometry'
+import {isFree, movePlayer} from '../core/movement'
+import {handOf} from '../core/referee'
+import type {Effect, Item, Op, World} from '../core/world'
+import type {Coop} from '../game/coop'
+import type {Theme} from '../themes/theme'
+import type {Hud} from '../ui/hud'
+import {FloorLayer} from './floorLayer'
+import {FONT, light} from './pen'
+import {PlayerView} from './playerView'
+import {decorKey, decorSize, itemKey, makeSharedTextures, makeThemeTextures, RES, SHELF_TEX, shelfKey, slotAt} from './textures'
+
+const isTyping = () => document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement
+/** 滑鼠離物品中心多近算是點到 */
+const CLICK_R = 30
+
+export interface SceneData {
+  coop: Coop
+  hud: Hud
+  theme: Theme
+  dpr: number
+  nameOf: (slot: number) => string
+}
+
+type Target = {kind: 'item'; item: Item; near: boolean} | {kind: 'shelf'; shelf: number; near: boolean} | null
+
+export class WorldScene extends Phaser.Scene {
+  private o!: SceneData
+  private world!: World
+  private floor?: FloorLayer
+  private sprites: Phaser.GameObjects.Image[] = []
+  private views = new Map<number, PlayerView>()
+  private ring!: Phaser.GameObjects.Image
+  private shelfGlow!: Phaser.GameObjects.Rectangle
+  private shelfImages: Phaser.GameObjects.Image[] = []
+  private focus!: Phaser.GameObjects.Zone
+  private pos: Point = {x: 0, y: 0}
+  private keys!: Record<'W' | 'A' | 'S' | 'D', Phaser.Input.Keyboard.Key>
+
+  constructor() {
+    super('world')
+  }
+
+  create(data: SceneData) {
+    this.o = data
+    this.views = new Map()
+    this.sprites = []
+    this.shelfImages = []
+    makeSharedTextures(this)
+    makeThemeTextures(this, data.theme)
+    this.world = data.coop.world!
+    const {layout, map} = this.world
+    this.floor = new FloorLayer(this, data.theme, layout, data.dpr > 1 ? 2 : 1)
+    layout.shelves.forEach(s => {
+      const image = this.add.image(s.x - SHELF_TEX.x, s.y - SHELF_TEX.y, shelfKey(map.id, s.cat)).setOrigin(0).setScale(1 / RES).setDepth(s.y + s.h)
+      this.shelfImages.push(image)
+    })
+    for (const d of layout.decor) {
+      if (map.decor[d.kind].flat) continue
+      this.add.image(d.x, d.y, decorKey(map.id, d.kind)).setOrigin(0.5, decorSize(map, d.kind).originY).setScale(1 / RES).setDepth(d.y)
+    }
+    this.sprites = this.world.items.map(i => this.add.image(0, 0, itemKey(map.id, i.cat, i.kind, i.color)))
+    this.ring = this.add.image(0, 0, 'ring').setScale(0.9 / RES).setVisible(false)
+    this.shelfGlow = this.add.rectangle(0, 0, 10, 10).setOrigin(0).setStrokeStyle(5, 0xfff0a0, 0.95).setVisible(false)
+    this.placeAll()
+
+    this.keys = this.input.keyboard!.addKeys('W,A,S,D', false) as typeof this.keys
+    this.focus = this.add.zone(0, 0, 1, 1)
+    const {spawn} = layout
+    const x = spawn.x + (data.coop.mySlot - 2.5) * 40
+    this.pos = isFree(x, spawn.y, layout.solids) ? {x, y: spawn.y} : {...spawn}
+    data.coop.setLocal(this.pos, false)
+    this.focus.setPosition(this.pos.x, this.pos.y)
+    const cam = this.cameras.main
+    // 畫布以裝置像素繪製，鏡頭倍率固定等於螢幕縮放比例，遊玩中不會改變
+    cam.setZoom(data.dpr)
+    cam.setBounds(0, 0, layout.size.w, layout.size.h)
+    cam.centerOn(this.pos.x, this.pos.y)
+    cam.startFollow(this.focus, false, 0.12, 0.12)
+    this.addSunlight()
+
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
+      if (p.downElement !== this.game.canvas) return
+      if (p.button === 2) return data.coop.act({a: 'drop'})
+      if (p.button === 0) this.click(p)
+    })
+    this.events.once('shutdown', () => this.floor?.destroy())
+  }
+
+  /** 收到新的完整狀態，但還在同一張地圖。 */
+  resync(world: World) {
+    this.world = world
+    this.placeAll()
+  }
+
+  private placeAll() {
+    for (const i of this.world.items) this.place(i)
+  }
+
+  /** 依物品目前狀態擺到正確的位置。 */
+  private place(item: Item) {
+    const s = this.sprites[item.id]
+    this.tweens.killTweensOf(s)
+    s.setAngle(0).setVisible(item.at !== 'held')
+    if (item.at === 'floor') s.setPosition(item.x, item.y).setScale(1 / RES).setAngle(((item.id * 37) % 40) - 20).setDepth(item.y + 12)
+    else if (item.at === 'shelf') {
+      const shelf = this.world.layout.shelves[item.who]
+      const at = slotAt(item.n)
+      s.setPosition(shelf.x + at.x, shelf.y + at.y).setScale(0.86 / RES).setDepth(shelf.y + shelf.h + 0.1 + item.n * 0.001)
+    }
+  }
+
+  /** 裁定結果的動畫。 */
+  playOp(op: Op, _effect: Effect) {
+    if (op.p === this.o.coop.mySlot) this.explain(op)
+    for (const id of op.i) {
+      const item = this.world.items[id]
+      const s = this.sprites[id]
+      const from = op.k === 'put' || (op.k === 'floor' && op.p !== undefined) ? this.handsOf(op.p!) : {x: s.x, y: s.y}
+      this.place(item)
+      if (op.k === 'pick') {
+        const ghost = this.add.image(item.x, item.y, s.texture.key).setScale(1 / RES).setDepth(99_000)
+        const to = this.handsOf(op.p)
+        this.tweens.add({targets: ghost, x: to.x, y: to.y, scale: 0.8 / RES, duration: 130, ease: 'Quad.easeOut', onComplete: () => ghost.destroy()})
+        continue
+      }
+      const {x, y, depth, scale} = s
+      s.setPosition(from.x, from.y).setDepth(99_000)
+      const bounce = op.k === 'floor' && op.why === 'bounce'
+      const height = op.k === 'put' ? 24 : bounce ? 90 : 50
+      this.tweens.addCounter({
+        from: 0,
+        to: 1,
+        duration: op.k === 'put' ? 260 : 460,
+        onUpdate: t => {
+          const v = t.getValue() ?? 1
+          // 途中又被撿走就不要再移動它
+          if (item.at === 'held') return
+          s.setPosition(from.x + (x - from.x) * v, from.y + (y - from.y) * v - Math.sin(v * Math.PI) * height)
+          if (bounce) s.setAngle(v * 360)
+        },
+        onComplete: () => {
+          if (item.at === 'held') return
+          this.place(item)
+          this.tweens.add({targets: s, scaleX: scale * 1.18, scaleY: scale * 0.82, duration: 80, yoyo: true})
+          s.setDepth(depth)
+        }
+      })
+    }
+  }
+
+  /** 拿起時說明它屬於哪一類；放錯時說明該放哪裡。 */
+  private explain(op: Op) {
+    const {world} = this
+    const item = world.items[op.i[0]]
+    if (op.k === 'pick') this.floatText(this.pos.x, this.pos.y - 128, `${world.kind(item).name}・${world.cat(item).name}`, world.cat(item).color)
+    else if (op.k === 'floor' && op.why === 'bounce') this.o.hud.toast(`${world.kind(item).name}不是這裡的，要放回${world.cat(item).name}架`, 2600)
+  }
+
+  floatText(x: number, y: number, text: string, color: string) {
+    const t = this.add
+      .text(x, y, text, {fontFamily: FONT, fontSize: '19px', fontStyle: 'bold', color: '#4a2a40', backgroundColor: light(color, 0.55), padding: {x: 11, y: 5}, resolution: RES})
+      .setOrigin(0.5)
+      .setDepth(99_500)
+    this.tweens.add({targets: t, y: y - 34, alpha: {from: 1, to: 0}, duration: 1500, ease: 'Cubic.easeIn', onComplete: () => t.destroy()})
+  }
+
+  private handsOf(slot: number): Point {
+    const p = this.o.coop.players.get(slot)
+    return p ? {x: p.view.x, y: p.view.y - 80} : {x: this.pos.x, y: this.pos.y - 80}
+  }
+
+  /** 滑鼠指到的東西：優先挑地上的物品，再看架子。 */
+  private target(p: Phaser.Input.Pointer): Target {
+    const at = this.cameras.main.getWorldPoint(p.x, p.y)
+    const hand = handOf(this.pos)
+    const {reach} = BALANCE.player
+    let best: Item | null = null
+    let bestD = CLICK_R
+    for (const i of this.world.items) {
+      if (i.at !== 'floor') continue
+      const d = distance(i, at)
+      if (d < bestD) {
+        best = i
+        bestD = d
+      }
+    }
+    if (best) return {kind: 'item', item: best, near: distance(best, hand) <= reach}
+    const shelf = this.world.layout.shelves.findIndex((_, n) => contains(this.world.shelfRect(n), at))
+    return shelf < 0 ? null : {kind: 'shelf', shelf, near: rectDistance(this.world.shelfRect(shelf), hand) <= reach}
+  }
+
+  private click(p: Phaser.Input.Pointer) {
+    const t = this.target(p)
+    if (!t) return
+    if (!t.near) return this.o.hud.refused('far')
+    this.o.coop.act(t.kind === 'item' ? {a: 'pick', i: t.item.id} : {a: 'put', i: t.shelf})
+  }
+
+  update(_time: number, delta: number) {
+    const {coop, hud, nameOf} = this.o
+    const {world} = this
+    const dt = delta / 1000
+    const dir = isTyping()
+      ? {x: 0, y: 0}
+      : {x: Number(this.keys.D.isDown) - Number(this.keys.A.isDown), y: Number(this.keys.S.isDown) - Number(this.keys.W.isDown)}
+    this.pos = movePlayer(this.pos, dir, coop.powers.speed, dt, world.layout.solids, world.layout.size)
+    this.focus.setPosition(this.pos.x, this.pos.y)
+    coop.setLocal(this.pos, dir.x !== 0 || dir.y !== 0)
+    coop.smooth(dt)
+
+    for (const [slot, view] of this.views)
+      if (!coop.players.has(slot)) {
+        view.destroy()
+        this.views.delete(slot)
+      }
+    for (const [slot, p] of coop.players) {
+      let view = this.views.get(slot)
+      if (!view) this.views.set(slot, (view = new PlayerView(this, slot)))
+      view.update(p.view.x, p.view.y, p.moving, dt, world, world.held(slot))
+      view.setName(nameOf(slot))
+    }
+    const pointer = this.input.activePointer
+    this.hover(this.target(pointer))
+    const {x, y, width, height} = this.cameras.main.worldView
+    this.floor!.update({x, y, w: width, h: height})
+    hud.setHands(world, world.held(coop.mySlot), coop.powers.carry)
+  }
+
+  private hover(t: Target) {
+    this.ring.setVisible(t?.kind === 'item')
+    this.shelfGlow.setVisible(t?.kind === 'shelf' && t.near)
+    if (t?.kind === 'item') this.ring.setPosition(t.item.x, t.item.y).setDepth(t.item.y + 11.9).setAlpha(t.near ? 1 : 0.35)
+    if (t?.kind === 'shelf') {
+      const r = this.world.layout.shelves[t.shelf]
+      this.shelfGlow.setPosition(r.x - 3, r.y - 3).setSize(r.w + 6, r.h + 6).setDepth(r.y + r.h + 0.2)
+    }
+    this.game.canvas.style.cursor = t?.near ? 'pointer' : 'default'
+  }
+
+  /** 固定在畫面上的光線：左上暖陽、右下冷影。 */
+  private addSunlight() {
+    if (!this.textures.exists('sun')) {
+      const t = this.textures.createCanvas('sun', 128, 128)!
+      const c = t.getContext()
+      const g = c.createLinearGradient(0, 0, 110, 128)
+      g.addColorStop(0, 'rgba(255,238,170,.24)')
+      g.addColorStop(0.55, 'rgba(255,240,200,0)')
+      g.addColorStop(1, 'rgba(45,65,150,.13)')
+      c.fillStyle = g
+      c.fillRect(0, 0, 128, 128)
+      t.refresh()
+    }
+    const sun = this.add.image(0, 0, 'sun').setScrollFactor(0).setDepth(98_000)
+    const fit = () => sun.setPosition(this.scale.width / 2, this.scale.height / 2).setDisplaySize(this.scale.width / this.o.dpr + 4, this.scale.height / this.o.dpr + 4)
+    fit()
+    this.scale.on('resize', fit)
+    this.events.once('shutdown', () => this.scale.off('resize', fit))
+  }
+}

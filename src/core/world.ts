@@ -56,8 +56,8 @@ export class World {
   readonly layout: Layout
   readonly items: Item[] = []
   readonly shelves: ShelfState[]
-  /** 各類物品散落在地上或手上的數量 */
   private order = 0
+  /** 已經放回架上的件數 */
   stored = 0
 
   constructor(
@@ -149,6 +149,10 @@ export class World {
 
   get zonesDone() {
     return this.map.zones.filter((_, z) => this.zoneProgress(z) === 1).length
+  }
+
+  spot(near: Point, random: () => number) {
+    return findSpot(this.layout, near, random)
   }
 
   /** 套用一個改變。所有人用同樣順序套用，結果就會相同。 */
