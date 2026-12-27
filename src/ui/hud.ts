@@ -1,3 +1,5 @@
+import type {Ability} from '../config/balance'
+import {abilityStates} from '../core/abilities'
 import type {Point} from '../core/geometry'
 import type {Refusal} from '../core/referee'
 import type {Item, World} from '../core/world'
@@ -55,6 +57,7 @@ export class Hud {
 
   readonly minimap = new Minimap()
   private progress = h('div', {id: 'progress', class: 'sticker'})
+  private abilities = h('div', {id: 'abilities'})
   private total: Meter | null = null
   private zones: Meter[] = []
   private players = h('ul', {id: 'players'})
@@ -120,7 +123,7 @@ export class Hud {
     this.total = new Meter(world.map.name)
     this.total.root.classList.add('total')
     this.zones = world.map.zones.map(z => new Meter(z.name))
-    this.progress.replaceChildren(this.total.root, ...this.zones.map(z => z.root))
+    this.progress.replaceChildren(this.total.root, ...this.zones.map(z => z.root), this.abilities)
     this.minimap.setWorld(world)
     this.updateProgress(world)
   }
@@ -129,6 +132,17 @@ export class Hud {
     this.total?.set(world.progress)
     this.zones.forEach((z, i) => z.set(world.zoneProgress(i)))
     this.minimap.stale = true
+    const states = abilityStates(world)
+    const next = states.filter(s => s.missing).slice(0, 2)
+    this.abilities.replaceChildren(
+      ...states.filter(s => !s.missing).map(s => h('span', {class: 'ability', title: s.ability.text}, s.ability.name)),
+      ...next.map(s => h('span', {class: 'ability next', title: s.ability.text}, `再完成 ${s.missing} ${'shelves' in s.ability.need ? '排' : '區'}：${s.ability.name}`))
+    )
+  }
+
+  /** 解鎖新能力 */
+  unlocked(a: Ability) {
+    this.toast(`全隊新能力「${a.name}」：${a.text}`, 6000, 'gift')
   }
 
   /** 標出自己目前在哪一區 */
@@ -185,8 +199,8 @@ export class Hud {
     this.toast(text, 1800)
   }
 
-  toast(text: string, ms = 3600) {
-    const el = h('div', {class: 'toast sticker'}, text)
+  toast(text: string, ms = 3600, kind = '') {
+    const el = h('div', {class: `toast sticker ${kind}`}, text)
     this.toasts.append(el)
     while (this.toasts.childElementCount > 4) this.toasts.firstElementChild!.remove()
     setTimeout(() => el.remove(), ms)

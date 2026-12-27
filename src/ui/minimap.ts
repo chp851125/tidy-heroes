@@ -16,6 +16,15 @@ export class Minimap {
   /** 地圖內容有變才重畫底圖 */
   stale = true
 
+  private cat = -1
+
+  /** 放大標示某一類物品；-1 為不標示 */
+  focus(cat: number) {
+    if (cat === this.cat) return
+    this.cat = cat
+    this.stale = true
+  }
+
   setWorld(world: World) {
     this.world = world
     this.k = W / world.layout.size.w
@@ -75,12 +84,18 @@ export class Minimap {
       c.lineWidth = 12
       c.strokeRect(s.x, s.y, s.w, s.h)
     })
-    c.fillStyle = 'rgba(70,40,66,.72)'
-    for (const i of world.items) {
-      if (i.at !== 'floor') continue
-      c.beginPath()
-      c.arc(i.x, i.y, 17, 0, Math.PI * 2)
-      c.fill()
-    }
+    for (const pass of [false, true])
+      for (const i of world.items) {
+        const focused = i.cat === this.cat
+        if (i.at !== 'floor' || focused !== pass) continue
+        c.fillStyle = focused ? mix(map.cats[i.cat].color, '#33263c', 0.15) : 'rgba(70,40,66,.72)'
+        c.beginPath()
+        c.arc(i.x, i.y, focused ? 38 : 17, 0, Math.PI * 2)
+        c.fill()
+        if (!focused) continue
+        c.lineWidth = 10
+        c.strokeStyle = '#ffffff'
+        c.stroke()
+      }
   }
 }

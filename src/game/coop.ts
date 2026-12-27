@@ -1,8 +1,10 @@
 import {BALANCE} from '../config/balance'
+import {powersOf} from '../core/abilities'
 import type {Point} from '../core/geometry'
 import type {MapDef} from '../core/mapDef'
 import {BASE_POWERS, dropAll, judge, type Action, type Powers, type Refusal} from '../core/referee'
-import {World, type Effect, type Op} from '../core/world'
+import type {SaveData} from '../core/save'
+import {findSpot, World, type Effect, type Op} from '../core/world'
 import type {GameMsg, RoomState} from './messages'
 
 /** Coop 只需要連線的這幾個能力，方便測試。 */
@@ -50,6 +52,8 @@ export class Coop {
   private nextCat = Infinity
   private catRun: {shelf: number; at: number} | null = null
   private random = Math.random
+  private cachedPowers = BASE_POWERS
+  private powersAt = -1
 
   constructor(
     private link: Link,
@@ -61,7 +65,12 @@ export class Coop {
   }
 
   get powers(): Powers {
-    return BASE_POWERS
+    if (!this.world) return BASE_POWERS
+    if (this.powersAt !== this.revision) {
+      this.powersAt = this.revision
+      this.cachedPowers = powersOf(this.world)
+    }
+    return this.cachedPowers
   }
 
   get mySlot() {
@@ -113,7 +122,12 @@ export class Coop {
   }
 
   backToLobby() {
-    if (!this.link.isHost) return
+    if (!this.link.isHost || this.room.phase !== 'play') return
+    // 手上的東西先放下，免得換地圖後有人離開，東西跟著不見
+    for (const [slot, p] of this.players) {
+      const op = dropAll(this.world!, slot, p, this.random)
+      if (op) this.commit(op)
+    }
     this.room.phase = 'lobby'
     this.catRun = null
     this.publishRoom()
@@ -126,13 +140,46 @@ export class Coop {
     this.publishRoom()
   }
 
-  /** 以存檔取代目前進度。 */
-  load(worlds: Map<string, World>, map: string) {
-    if (!this.link.isHost) return
+  toSave(): SaveData {
+    const worlds: SaveData['worlds'] = {}
+    for (const [id, w] of this.worlds) {
+      const d = w.encode()
+      // 拿在手上的存成放在腳邊
+      for (const i of w.items) {
+        if (i.at !== 'held') continue
+        const p = findSpot(w.layout, this.players.get(i.who) ?? w.layout.spawn, this.random)
+        d[i.id * 2] = p.x
+        d[i.id * 2 + 1] = p.y
+      }
+      worlds[id] = {seed: w.seed, d}
+    }
+    return {v: 1, map: this.room.map, worlds}
+  }
+
+  /**
+   * 以存檔取代目前進度。資料不合理會丟出錯誤，目前進度不變；
+   * skipBroken 則略過對不上的地圖（例如更新後地圖改版），回傳略過的地圖名稱。
+   */
+  load(save: SaveData, skipBroken = false): string[] {
+    if (!this.link.isHost || this.room.phase === 'play') return []
+    const worlds = new Map<string, World>()
+    const skipped: string[] = []
+    for (const [id, s] of Object.entries(save.worlds)) {
+      const map = this.maps.find(m => m.id === id)
+      if (!map) continue
+      try {
+        const w = World.decode(map, s.seed, s.d)
+        for (const i of w.items) if (i.at === 'held') w.apply({k: 'floor', why: 'leave', i: [i.id], xy: Object.values(findSpot(w.layout, w.layout.spawn, this.random))})
+        worlds.set(id, w)
+      } catch (e) {
+        if (!skipBroken) throw e
+        skipped.push(map.name)
+      }
+    }
     this.worlds = worlds
-    if (this.maps.some(m => m.id === map)) this.room.map = map
+    if (this.maps.some(m => m.id === save.map)) this.room.map = save.map
     this.publishRoom()
-    if (this.room.phase === 'play') this.start()
+    return skipped
   }
 
   private updateProgress() {

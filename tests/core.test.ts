@@ -16,11 +16,13 @@ const act = (w: World, slot: number, action: Parameters<typeof judge>[3], pos: {
 const of = (w: World, cat: number, n = 0) => w.items.filter(i => i.cat === cat && i.at === 'floor')[n]
 const front = (w: World, s: number) => ({x: w.layout.shelves[s].x + 100, y: w.layout.shelves[s].y + 170})
 
+const SLOTS = BALANCE.shelf.slots
+
 describe('物品與世界', () => {
   it('每類物品數剛好等於架子格數，全部散落在走得到的地方', () => {
     const w = make()
-    expect(w.items).toHaveLength(30)
-    expect(w.items.filter(i => i.cat === 0)).toHaveLength(20)
+    expect(w.items).toHaveLength(SLOTS * 3)
+    expect(w.items.filter(i => i.cat === 0)).toHaveLength(SLOTS * 2)
     for (const i of w.items) expect(w.layout.covered.some(r => i.x > r.x && i.x < r.x + r.w && i.y > r.y && i.y < r.y + r.h)).toBe(false)
   })
   it('同一個種子產生完全相同的世界', () => expect(make().encode()).toEqual(make().encode()))
@@ -65,13 +67,13 @@ describe('撿放判定', () => {
   })
   it('一次把手上同類的都放上去，架子滿了會提醒', () => {
     const w = make()
-    const powers = {...BASE_POWERS, carry: 11}
-    for (let n = 0; n < 11; n++) {
+    const powers = {...BASE_POWERS, carry: SLOTS + 1}
+    for (let n = 0; n <= SLOTS; n++) {
       const x = of(w, 0)
       act(w, 0, {a: 'pick', i: x.id}, x, powers)
     }
     const r = judge(w, 0, front(w, 0), {a: 'put', i: 0}, powers, random) as Op
-    expect(r.i).toHaveLength(10)
+    expect(r.i).toHaveLength(SLOTS)
     expect(w.apply(r).shelvesDone).toEqual([0])
     expect(w.held(0)).toHaveLength(1)
     expect(act(w, 0, {a: 'put', i: 0}, front(w, 0), powers)).toBe('shelf-full')
@@ -94,7 +96,7 @@ describe('撿放判定', () => {
   it('整區放滿會回報分區完成與全部完成', () => {
     const w = make()
     const effects = w.layout.shelves.map((s, n) =>
-      w.apply({k: 'put', p: 0, s: n, i: w.items.filter(i => i.cat === s.cat && i.at === 'floor').slice(0, 10).map(i => i.id)})
+      w.apply({k: 'put', p: 0, s: n, i: w.items.filter(i => i.cat === s.cat && i.at === 'floor').slice(0, SLOTS).map(i => i.id)})
     )
     expect(effects.map(e => e.zonesDone)).toEqual([[], [0], [1]])
     expect(effects.map(e => e.complete)).toEqual([false, false, true])

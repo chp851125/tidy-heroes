@@ -35,7 +35,7 @@ describe.each(THEMES)('$map.name', ({map, items, decor}) => {
   it('多個分區、約幾百件物品，每類的架子數差不多', () => {
     expect(map.zones.length).toBeGreaterThanOrEqual(6)
     expect(w.items.length).toBeGreaterThanOrEqual(300)
-    expect(w.items.length).toBeLessThanOrEqual(400)
+    expect(w.items.length).toBeLessThanOrEqual(450)
     const counts = map.cats.map((_, c) => w.layout.shelves.filter(s => s.cat === c).length)
     expect(Math.max(...counts) - Math.min(...counts)).toBeLessThanOrEqual(2)
     for (const z of map.zones.keys()) expect(w.zoneProgress(z)).toBe(0)

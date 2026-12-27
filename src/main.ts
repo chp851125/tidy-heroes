@@ -1,5 +1,7 @@
 import Phaser from 'phaser'
+import {AutoSave, clearSave, loadSave} from './game/autosave'
 import {Coop} from './game/coop'
+import {newlyUnlocked} from './core/abilities'
 import type {Effect, World} from './core/world'
 import type {GameMsg} from './game/messages'
 import {startTicker} from './game/ticker'
@@ -13,6 +15,7 @@ import {h} from './ui/dom'
 import {Hud} from './ui/hud'
 import {Lobby} from './ui/lobby'
 import {Menu} from './ui/menu'
+import {openExport, openImport} from './ui/saveDialog'
 import {activeRoom, clientId, lastHostRoom, saveActiveRoom, saveHostRoom, type ActiveRoom} from './ui/storage'
 import './ui/style.css'
 
@@ -36,6 +39,8 @@ let coop: Coop | null = null
 
 const menu = new Menu({
   onCreate: (password, name) => {
+    // 使用者要求：開新房間就從頭開始，不保留舊進度
+    clearSave()
     const roomId = createRoomId()
     saveHostRoom({roomId, password, cid: crypto.randomUUID(), since: Date.now()})
     enterRoom({isHost: true, roomId, password, name})
@@ -53,13 +58,17 @@ const lobby = new Lobby({
   onReset: map => coop?.resetMap(map),
   onLeave: () => session?.leave()
 })
+lobby.addExtra(
+  h('button', {type: 'button', class: 'small', onClick: () => coop && void openExport(coop.toSave())}, '匯出存檔碼'),
+  h('button', {type: 'button', class: 'small', onClick: () => openImport(save => void coop?.load(save))}, '匯入存檔碼')
+)
 const hud = new Hud({onLobby: () => coop?.backToLobby(), onLeave: () => session?.leave()})
 const backdrop = h('canvas', {id: 'backdrop', width: 1600, height: 900, 'aria-hidden': 'true'})
 const front = h('div', {id: 'front'}, backdrop, menu.root, lobby.root)
 document.body.append(hud.root, front)
 requestAnimationFrame(() => paintPreview(backdrop.getContext('2d')!, THEMES[0], {x: 0, y: 0, w: 1440, h: 810}, 1600 / 1440, [[0, 180, 330], [1, 1010, 640], [2, 320, 620], [3, 1290, 360], [4, 90, 600], [5, 1180, 610]], 0.5))
 
-function enterRoom(room: ActiveRoom) {
+function enterRoom(room: ActiveRoom, refreshed = false) {
   const {isHost, roomId, password, name} = room
   const last = lastHostRoom()
   menu.setBusy(isHost ? '正在開房…' : '正在尋找房間，通常需要幾秒鐘…')
@@ -74,7 +83,7 @@ function enterRoom(room: ActiveRoom) {
         } else if (state === 'reconnecting') {
           c.onDisconnected()
           hud.setBanner('和房主的連線中斷，正在等房主回來…')
-        } else if (state === 'closed') exit(reason ? CLOSE_TEXT[reason] : '')
+        } else if (state === 'closed') exit(reason ? CLOSE_TEXT[reason] : '', reason !== 'moved')
       },
       onRoster: players => {
         hud.setRoster(players, s.slot)
@@ -113,9 +122,11 @@ function enterRoom(room: ActiveRoom) {
     onRoom: showRoom
   })
   coop = c
+  let autosave: AutoSave | null = null
   /** 整理完一排、一區或整張地圖時的回饋 */
   function announce(world: World, effect: Effect) {
     const {map, layout} = world
+    for (const a of newlyUnlocked(world, effect.shelvesDone.length, effect.zonesDone.length)) hud.unlocked(a)
     if (effect.complete) hud.celebrate(map.name)
     else if (effect.zonesDone.length) for (const z of effect.zonesDone) hud.toast(`${map.zones[z].name}整區整理好了！`)
     else for (const n of effect.shelvesDone) hud.toast(`${map.cats[layout.shelves[n].cat].name}架放滿一排了`, 2400)
@@ -136,8 +147,11 @@ function enterRoom(room: ActiveRoom) {
     hud.root.hidden = !playing
     if (!playing) game.scene.stop('world')
   }
-  const exit = (message: string) => {
+  const exit = (message: string, keep: boolean) => {
     stopTicker()
+    // 由另一個分頁接手時，不能用這邊的舊進度蓋過去
+    if (keep) autosave?.save()
+    autosave?.stop()
     saveActiveRoom(null)
     session = null
     coop = null
@@ -150,11 +164,19 @@ function enterRoom(room: ActiveRoom) {
   }
   if (isHost) {
     saveActiveRoom(room)
-    showRoom()
+    const stored = loadSave(roomId)
+    if (stored) {
+      const skipped = c.load(stored.save, true)
+      if (skipped.length) hud.toast(`遊戲更新後地圖不同了，${skipped.join('、')}要從頭整理`, 8000)
+    }
+    autosave = new AutoSave(roomId, c)
+    // 遊戲中重新整理就直接回到地圖裡
+    if (stored?.playing && refreshed) c.start()
+    else showRoom()
   }
 }
 
 // 重新整理網頁時只斷線、不關房，回來後自動接上
 window.addEventListener('pagehide', () => session?.suspend())
 const resume = activeRoom()
-if (resume) game.events.once('ready', () => enterRoom(resume))
+if (resume) game.events.once('ready', () => enterRoom(resume, true))
