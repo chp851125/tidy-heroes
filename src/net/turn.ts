@@ -1,5 +1,8 @@
+import {read, write} from '../ui/storage'
+
 /**
- * 選填的 TURN 中繼設定，由玩家自己填、只存在自己的瀏覽器。
+ * 選填的 TURN 中繼設定，由玩家自己填、只存在自己的這個分頁。
+ * 刻意不放 cookie：cookie 會跟著每次請求送到網站伺服器，憑證不該送出去。
  * 沒填就維持直接連線。金鑰不會進 repo，也不會打包進網站。
  */
 export interface TurnSettings {
@@ -11,15 +14,10 @@ export interface TurnSettings {
 const KEY = 'tidy-turn'
 
 export function loadTurn(): TurnSettings | null {
-  try {
-    const t = JSON.parse(localStorage.getItem(KEY) ?? 'null') as TurnSettings | null
-    return t && /^turns?:/.test(t.url) ? t : null
-  } catch {
-    return null
-  }
+  const t = read<TurnSettings>(KEY)
+  return t && /^turns?:/.test(t.url) ? t : null
 }
 
 export function saveTurn(t: TurnSettings) {
-  if (t.url) localStorage.setItem(KEY, JSON.stringify(t))
-  else localStorage.removeItem(KEY)
+  write(KEY, t.url ? t : null)
 }

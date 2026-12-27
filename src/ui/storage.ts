@@ -1,16 +1,19 @@
+import {COOKIES, readCookie, writeCookie} from './cookie'
+
+// read、write 只跟著分頁（sessionStorage）；要記一週的小設定放 cookie.ts
 /** 瀏覽器停用儲存時一律當作沒有資料，不影響遊玩。 */
-export function read<T>(store: 'localStorage' | 'sessionStorage', key: string): T | null {
+export function read<T>(key: string): T | null {
   try {
-    return JSON.parse(window[store].getItem(key) ?? 'null') as T | null
+    return JSON.parse(sessionStorage.getItem(key) ?? 'null') as T | null
   } catch {
     return null
   }
 }
 
-export function write(store: 'localStorage' | 'sessionStorage', key: string, value: unknown) {
+export function write(key: string, value: unknown) {
   try {
-    if (value === null) window[store].removeItem(key)
-    else window[store].setItem(key, JSON.stringify(value))
+    if (value === null) sessionStorage.removeItem(key)
+    else sessionStorage.setItem(key, JSON.stringify(value))
   } catch {
     /* 略過 */
   }
@@ -33,19 +36,18 @@ export interface ActiveRoom {
 const HOST = 'tidy-room'
 const ACTIVE = 'tidy-active'
 const CLIENT = 'tidy-client'
-const NAME = 'tidy-name'
 
 // 房間與進度只跟著這個分頁：重新整理還在，關掉分頁就消失
-export const hostRoom = () => read<HostRoom>('sessionStorage', HOST)
-export const saveHostRoom = (r: HostRoom | null) => write('sessionStorage', HOST, r)
-export const activeRoom = () => read<ActiveRoom>('sessionStorage', ACTIVE)
-export const saveActiveRoom = (r: ActiveRoom | null) => write('sessionStorage', ACTIVE, r)
-export const savedName = () => read<string>('localStorage', NAME) ?? ''
-export const saveName = (n: string) => write('localStorage', NAME, n)
+export const hostRoom = () => read<HostRoom>(HOST)
+export const saveHostRoom = (r: HostRoom | null) => write(HOST, r)
+export const activeRoom = () => read<ActiveRoom>(ACTIVE)
+export const saveActiveRoom = (r: ActiveRoom | null) => write(ACTIVE, r)
+export const savedName = () => readCookie<string>(COOKIES.name) ?? ''
+export const saveName = (n: string) => writeCookie(COOKIES.name, n)
 
 /** 分頁識別碼：重新整理後仍是同一人，可拿回原座位。 */
 export function clientId(): string {
-  const id = read<string>('sessionStorage', CLIENT) ?? crypto.randomUUID()
-  write('sessionStorage', CLIENT, id)
+  const id = read<string>(CLIENT) ?? crypto.randomUUID()
+  write(CLIENT, id)
   return id
 }

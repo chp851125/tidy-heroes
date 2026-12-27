@@ -1,6 +1,4 @@
-import {read, write} from '../ui/storage'
-
-const KEY = 'tidy-muted'
+import {COOKIES, readCookie, writeCookie} from '../ui/cookie'
 
 interface Note {
   /** 頻率，與結束時的頻率 */
@@ -42,7 +40,7 @@ const SOUNDS = {
 export type SoundName = keyof typeof SOUNDS
 
 class Sound {
-  muted = read<boolean>('localStorage', KEY) ?? false
+  muted = readCookie<boolean>(COOKIES.muted) ?? false
   private ctx: AudioContext | null = null
   private last = new Map<SoundName, number>()
 
@@ -55,7 +53,7 @@ class Sound {
 
   toggle(): boolean {
     this.muted = !this.muted
-    write('localStorage', KEY, this.muted)
+    writeCookie(COOKIES.muted, this.muted)
     this.unlock()
     if (!this.muted) this.play('pick')
     return this.muted
